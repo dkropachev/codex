@@ -25,6 +25,8 @@ mod screen_reader;
 #[path = "skills__live.rs"]
 mod skills_live;
 mod status_indicator;
+#[cfg(unix)]
+mod thread_title;
 mod vt100_history;
 mod vt100_live_commit;
 #[path = "workflows__mode.rs"]

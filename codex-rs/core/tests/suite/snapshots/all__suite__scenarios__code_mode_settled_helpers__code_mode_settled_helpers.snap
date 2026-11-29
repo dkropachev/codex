@@ -1,12 +1,13 @@
 ---
 source: core/tests/suite/scenarios_code_mode_settled_helpers_tests.rs
+assertion_line: 55
 expression: "context_snapshot::format_request_history_snapshot(\"Settlement helpers deliver fulfilled and rejected records with input indices and map keys.\",\n&requests, &ContextSnapshotOptions::default().rewrite_known_segments(),)"
 ---
 Scenario: Settlement helpers deliver fulfilled and rejected records with input indices and map keys.
 
 ## Window 1
 -- request 1 (turn) --
-00:additional_tools/developer (3; hash=9d1078a779c25d26):
+00:additional_tools/developer (3; hash=5ca94f2750af9369):
         - namespace/functions; hash=7d3d72aca93bf1f6
           - custom/exec
           - function/wait
@@ -14,7 +15,7 @@ Scenario: Settlement helpers deliver fulfilled and rejected records with input i
           - function/request_user_input_async
         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
           - function/sleep
-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=8478a08e9ddf9239
+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=e09d95a9e8f2f018
           - function/followup_task
           - function/interrupt_agent
           - function/list_agents

@@ -16,13 +16,13 @@ Settings:
   stream: true
   text: {"verbosity":"low"}
   tool_choice: "auto"
-  tools (6; hash=a51a5080b0be93b3):
+  tools (6; hash=fde75e6f7824a52a):
     - custom/exec: Run JavaScript code to orchestrate/compose tool calls - Evaluates the provided JavaScript code in...; hash=f2ac133877292e15
     - function/wait: Waits on a yielded `exec` cell and returns new output or completion. - Use `wait` only after `exe...; args=[cell_id, max_tokens, terminate, yield_time_ms]; hash=6692d8f6c55be489
     - function/request_user_input: Request user input for one to three short questions and wait for the response. Set autoResolution...; args=[autoResolutionMs, questions]; hash=dbb20a8935aee54b
     - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
       - function/sleep
-    - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=8478a08e9ddf9239
+    - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=e09d95a9e8f2f018
       - function/followup_task
       - function/interrupt_agent
       - function/list_agents
@@ -69,21 +69,21 @@ Settings:
     If your current task would benefit from a skill, but is not explicitly invoked by the user, use reasonab...ons, tools, or workflows that would improve the outco [hash=2765da1c3f890614]
 02:message/developer:
     Base instructions, part 3. Concatenate consecutive payloads without separators to obtain the complete instructions.
-    Payload (2520 UTF-8 bytes):
+    Payload (2275 UTF-8 bytes):
     me. Do not use a skill based solely on keywords, superficial relevance, or the availability of a potentially applicable skill.
 
     ## How to use skills
 
-    Open and read the skill according to its location: filesystem skills should be read from the filesystem,...`skills.read`. Avoid re-reading skills when possible. [hash=16f7fc4b5c2b6771]
+    Open and read the skill according to its location: filesystem skills should be read from the filesystem,...`skills.read`. Avoid re-reading skills when possible. [hash=d2b7d8cbffa91a71]
 
-    <OMITTED 14 LINES; ~269 TOKENS; hash=59b880e226216a9e>
+    <OMITTED 10 LINES; ~189 TOKENS; hash=7a86ad4d0dece124>
+    ## Decision Boundary
 
-    - Skill naming: If a plugin contributes skills, those skill entries are prefixed with plugin_name: in the Skills list.
-    - MCP naming: Plugin-provided MCP tools keep standard MCP identifiers such as mcp__server__tool; use tool provenance to tell which plugin they come from.
-    - Trigger rules: If the user explicitly names a plugin, prefer capabilities associated with that plugin for that turn.
-    - Relationship to capabilities: Plugins are not invoked directly. Use their underlying skills, MCP tools, and app tools to help solve the task.
-    - Relevance: Determine what a plugin can help with from explicit user mention or from the plugin-associa..., MCP tools, and apps exposed elsewhere in this turn. [hash=620459a4e7b590f0]
-    - Missing/blocked: If the user requests a plugin that does not have relevant callable capabilities for t..., say so briefly and continue with the best fallback. [hash=746b0469a8f6cb3e]
+    Discover and use relevant tools proactively when they may help carry out the requested task. For example...ng the user for information they may already contain. [hash=3af5c93cbc00b4c7]
+
+    When a plugin is available for a service and its tools are sufficient for completing the task, prefer th...er has an explicit preference, defer to that instead. [hash=936dbd7fe76c210f]
+
+    A user can also tag a plugin using `[@plugin-name](plugin://{{plugin_id}})` or an app using `[$app-name]... app, prefer its relevant capabilities for that turn. [hash=8730f69f41534f8f]
 
 03:message/developer[3]:
     [01] <permissions instructions>

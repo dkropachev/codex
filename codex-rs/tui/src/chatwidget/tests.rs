@@ -298,6 +298,8 @@ mod program_status;
 mod rate_limit_recovery_tests;
 #[path = "tests/reasoning_status_tests.rs"]
 mod reasoning_status_tests;
+#[path = "tests/reconnect_submission_tests.rs"]
+mod reconnect_submission_tests;
 #[path = "tests/replay_render_tests.rs"]
 mod replay_render_tests;
 mod review_flow;

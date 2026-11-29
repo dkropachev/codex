@@ -1,13 +1,13 @@
 ---
 source: core/tests/suite/scenarios.rs
-assertion_line: 4011
+assertion_line: 4227
 expression: "context_snapshot::format_context_snapshot(\"Astra compacts a completed launch-notes turn in the background. The user switches to Plan mode and the host changes which budget reminder opts out of full context. Adoption keeps the live suffix and refreshes both reminders after the tool output.\",\n&entries, &ContextSnapshotOptions::default().rewrite_known_segments(),)"
 ---
 Scenario: Astra compacts a completed launch-notes turn in the background. The user switches to Plan mode and the host changes which budget reminder opts out of full context. Adoption keeps the live suffix and refreshes both reminders after the tool output.
 
 ## Window 1
 -- request 1 (request) --
-00:additional_tools/developer (3; hash=9d1078a779c25d26):
+00:additional_tools/developer (3; hash=5ca94f2750af9369):
         - namespace/functions; hash=7d3d72aca93bf1f6
           - custom/exec
           - function/wait
@@ -15,7 +15,7 @@ Scenario: Astra compacts a completed launch-notes turn in the background. The us
           - function/request_user_input_async
         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
           - function/sleep
-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=8478a08e9ddf9239
+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=e09d95a9e8f2f018
           - function/followup_task
           - function/interrupt_agent
           - function/list_agents
@@ -50,7 +50,7 @@ Scenario: Astra compacts a completed launch-notes turn in the background. The us
 
 ## Window 2 (after request 2: input diverged at item 12)
 -- request 3 (request) --
-00:additional_tools/developer (3; hash=9d1078a779c25d26):
+00:additional_tools/developer (3; hash=5ca94f2750af9369):
         - namespace/functions; hash=7d3d72aca93bf1f6
           - custom/exec
           - function/wait
@@ -58,7 +58,7 @@ Scenario: Astra compacts a completed launch-notes turn in the background. The us
           - function/request_user_input_async
         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
           - function/sleep
-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=8478a08e9ddf9239
+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=e09d95a9e8f2f018
           - function/followup_task
           - function/interrupt_agent
           - function/list_agents
@@ -97,7 +97,7 @@ Scenario: Astra compacts a completed launch-notes turn in the background. The us
 
 ## Window 3 (after request 3: input diverged at item 01)
 -- request 4 (request) --
-00:additional_tools/developer (3; hash=9d1078a779c25d26):
+00:additional_tools/developer (3; hash=5ca94f2750af9369):
         - namespace/functions; hash=7d3d72aca93bf1f6
           - custom/exec
           - function/wait
@@ -105,7 +105,7 @@ Scenario: Astra compacts a completed launch-notes turn in the background. The us
           - function/request_user_input_async
         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
           - function/sleep
-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=8478a08e9ddf9239
+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=e09d95a9e8f2f018
           - function/followup_task
           - function/interrupt_agent
           - function/list_agents
