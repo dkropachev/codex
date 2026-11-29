@@ -232,6 +232,7 @@ async fn run_websocket_response_stream(
     let mut interrupt_request = interrupt.clone().fuse();
     let mut interruption = None;
     let mut response_id = None;
+    let mut received_text = false;
     let mut awaiting_interrupt_ack = false;
     loop {
         let poll_start = Instant::now();
@@ -280,6 +281,7 @@ async fn run_websocket_response_stream(
 
         match message {
             Message::Text(text) => {
+                received_text = true;
                 let event = serde_json::from_str::<ResponsesStreamEvent>(&text);
                 let kind = event.as_ref().ok().map(ResponsesStreamEvent::kind);
                 if let Some(t) = telemetry.as_ref() {
@@ -419,6 +421,9 @@ async fn run_websocket_response_stream(
             Message::Binary(_) => {
                 return Err(ApiError::Stream("unexpected binary websocket event".into()));
             }
+            Message::Close(Some(frame)) if frame.code == CloseCode::Size && !received_text => {
+                return Err(ApiError::WebsocketMessageTooLarge);
+            }
             Message::Close(_) => {
                 return Err(ApiError::Stream(
                     "websocket closed by server before response.completed".into(),
@@ -452,6 +457,12 @@ async fn send_websocket_request(
     telemetry: Option<&Arc<dyn WebsocketTelemetry>>,
     connection_reused: bool,
 ) -> Result<(), ApiError> {
+    if ws_stream
+        .max_message_bytes
+        .is_some_and(|limit| request_text.len() > limit)
+    {
+        return Err(ApiError::WebsocketMessageTooLarge);
+    }
     let request_start = Instant::now();
     let result = tokio::time::timeout(
         idle_timeout,

@@ -410,17 +410,37 @@ async fn responses_websocket_omits_invalid_item_ids_without_mutating_prompt() {
         "content": [{"type": "input_text", "text": "review history"}],
     }))
     .expect("response item with a wrong id prefix should deserialize");
-    let prompt = prompt_with_input(vec![prefixed, unprefixed, empty, wrong_prefix]);
+    let model_id = serde_json::from_value(json!({"salt":"item","ordinal":7,"value":42}))
+        .expect("model ID allocation");
+    let reservation = ResponseItemId::generated("msg", model_id);
+    let mut opaque_allocated = message_item("allocated opaque ID");
+    opaque_allocated.set_id(Some(
+        ResponseItemId::from_server("opaque-id".to_string()).with_generation_prefix(&reservation),
+    ));
+    let mut bare_allocated = message_item("allocated bare reservation");
+    bare_allocated.set_id(Some(
+        ResponseItemId::from_server("msg".to_string()).with_generation_prefix(&reservation),
+    ));
+    let prompt = prompt_with_input(vec![
+        prefixed,
+        unprefixed,
+        empty,
+        wrong_prefix,
+        opaque_allocated,
+        bare_allocated,
+    ]);
 
     stream_until_complete(&mut client_session, &harness, &prompt).await;
 
     let connection = server.single_connection();
     let body = connection.first().expect("missing request").body_json();
-    assert_eq!(body["input"].as_array().map(Vec::len), Some(4));
+    assert_eq!(body["input"].as_array().map(Vec::len), Some(6));
     assert_eq!(body["input"][0]["id"].as_str(), Some("msg_existing"));
     assert_eq!(body["input"][1].get("id"), None);
     assert_eq!(body["input"][2].get("id"), None);
     assert_eq!(body["input"][3].get("id"), None);
+    assert_eq!(body["input"][4]["id"].as_str(), Some("opaque-id"));
+    assert_eq!(body["input"][5]["id"].as_str(), Some("msg"));
     assert_eq!(
         serde_json::to_value(&prompt.input).expect("prompt input should serialize")[1]["id"]
             .as_str(),

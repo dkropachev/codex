@@ -7,7 +7,7 @@ Scenario: A Code Mode script drops its command handle. WorldState retains it whi
 
 ## Window 1
 -- request 1 (turn) --
-00:additional_tools/developer (3; hash=d3d62f4712b2f55d):
+00:additional_tools/developer (3; hash=5ca94f2750af9369):
         - namespace/functions; hash=7d3d72aca93bf1f6
           - custom/exec
           - function/wait
@@ -15,7 +15,7 @@ Scenario: A Code Mode script drops its command handle. WorldState retains it whi
           - function/request_user_input_async
         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
           - function/sleep
-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=ae3d955e7de34f30
+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=e09d95a9e8f2f018
           - function/followup_task
           - function/interrupt_agent
           - function/list_agents
@@ -63,7 +63,7 @@ Scenario: A Code Mode script drops its command handle. WorldState retains it whi
 
 ## Window 2 (after request 3: settings changed (model))
 -- request 4 (turn) --
-00:additional_tools/developer (3; hash=d3d62f4712b2f55d):
+00:additional_tools/developer (3; hash=5ca94f2750af9369):
         - namespace/functions; hash=7d3d72aca93bf1f6
           - custom/exec
           - function/wait
@@ -71,7 +71,7 @@ Scenario: A Code Mode script drops its command handle. WorldState retains it whi
           - function/request_user_input_async
         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
           - function/sleep
-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=ae3d955e7de34f30
+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=e09d95a9e8f2f018
           - function/followup_task
           - function/interrupt_agent
           - function/list_agents
@@ -139,7 +139,7 @@ Scenario: A Code Mode script drops its command handle. WorldState retains it whi
 
 ## Window 3 (after request 5: input diverged at item 00, settings changed (model))
 -- request 6 (turn) --
-00:additional_tools/developer (3; hash=574451aca0fead8b):
+00:additional_tools/developer (3; hash=fb60b49dc64b5563):
         - namespace/functions; hash=f6b275d9aa007be2
           - custom/exec
           - function/wait
@@ -147,7 +147,7 @@ Scenario: A Code Mode script drops its command handle. WorldState retains it whi
           - function/request_user_input_async
         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
           - function/sleep
-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=ae3d955e7de34f30
+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=e09d95a9e8f2f018
           - function/followup_task
           - function/interrupt_agent
           - function/list_agents

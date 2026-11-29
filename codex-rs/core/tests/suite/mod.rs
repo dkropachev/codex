@@ -110,6 +110,7 @@ mod guardian_cached_score;
 mod guardian_checkpoint_migration;
 #[path = "incremental_tool_item_budget_tests.rs"]
 mod incremental_tool_item_budget;
+mod reasoning_replay_metrics;
 // Uses the same command-approval harness as guardian_review below.
 mod builtin_model_catalog;
 mod canonical_plugin_connectors;

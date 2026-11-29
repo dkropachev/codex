@@ -1,12 +1,13 @@
 ---
 source: core/tests/suite/scenarios.rs
+assertion_line: 935
 expression: "context_snapshot::format_request_history_snapshot(\"Available file references pass through. A later request replaces missing files, preserves references on backend errors, rechecks each distinct ID once, and keeps canonical history intact.\",\n&requests, &ContextSnapshotOptions::default().rewrite_known_segments(),)"
 ---
 Scenario: Available file references pass through. A later request replaces missing files, preserves references on backend errors, rechecks each distinct ID once, and keeps canonical history intact.
 
 ## Window 1
 -- request 1 (turn) --
-00:additional_tools/developer (3; hash=9d1078a779c25d26):
+00:additional_tools/developer (3; hash=5ca94f2750af9369):
         - namespace/functions; hash=7d3d72aca93bf1f6
           - custom/exec
           - function/wait
@@ -14,7 +15,7 @@ Scenario: Available file references pass through. A later request replaces missi
           - function/request_user_input_async
         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
           - function/sleep
-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=8478a08e9ddf9239
+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=e09d95a9e8f2f018
           - function/followup_task
           - function/interrupt_agent
           - function/list_agents
@@ -46,7 +47,7 @@ Scenario: Available file references pass through. A later request replaces missi
 
 ## Window 2 (after request 1: input diverged at item 08)
 -- request 2 (turn) --
-00:additional_tools/developer (3; hash=9d1078a779c25d26):
+00:additional_tools/developer (3; hash=5ca94f2750af9369):
         - namespace/functions; hash=7d3d72aca93bf1f6
           - custom/exec
           - function/wait
@@ -54,7 +55,7 @@ Scenario: Available file references pass through. A later request replaces missi
           - function/request_user_input_async
         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
           - function/sleep
-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=8478a08e9ddf9239
+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=e09d95a9e8f2f018
           - function/followup_task
           - function/interrupt_agent
           - function/list_agents
