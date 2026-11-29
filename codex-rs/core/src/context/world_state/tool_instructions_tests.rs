@@ -29,7 +29,7 @@ fn continuations_preserve_escaped_unicode_payload_metadata_and_identity(kind: &s
                 ..Default::default()
             });
         }
-        let parts = bound_tool_instruction_items(vec![original.clone()]);
+        let parts = bound_world_state_instruction_items(vec![original.clone()]);
         if parts.len() == 1 && serialized_bytes(&parts[0]) > MAX_ITEM_BYTES {
             // The independently oversized metadata/framing case must terminate losslessly.
             assert_eq!(parts, vec![original]);
@@ -75,6 +75,6 @@ fn continuations_preserve_escaped_unicode_payload_metadata_and_identity(kind: &s
         }
         assert_eq!(reconstructed, text);
         // Finalization is idempotent: already bounded parts keep their IDs and full envelopes.
-        assert_eq!(bound_tool_instruction_items(parts.clone()), parts);
+        assert_eq!(bound_world_state_instruction_items(parts.clone()), parts);
     }
 }

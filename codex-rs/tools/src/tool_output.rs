@@ -25,6 +25,11 @@ pub trait ToolOutput: Send {
         ToolOutputTokenUsage::default()
     }
 
+    /// Whether the call was refused before its underlying operation started.
+    fn was_aborted(&self) -> bool {
+        false
+    }
+
     /// Finalizes output using the same completed handler duration reported in tool-call logs.
     /// Called before recording model-visible history; implementations must not measure time here.
     fn set_handler_duration_ms(&mut self, _handler_duration_ms: u64) {}
@@ -32,6 +37,11 @@ pub trait ToolOutput: Send {
     /// Whether this output contains external context that should disable memory generation when
     /// `memories.disable_on_external_context` is enabled.
     fn contains_external_context(&self) -> bool {
+        false
+    }
+
+    /// Whether the complete model-visible result was already limited by its producer.
+    fn output_budget_applied(&self) -> bool {
         false
     }
 
@@ -97,12 +107,20 @@ where
         (**self).token_usage_hint()
     }
 
+    fn was_aborted(&self) -> bool {
+        (**self).was_aborted()
+    }
+
     fn set_handler_duration_ms(&mut self, handler_duration_ms: u64) {
         (**self).set_handler_duration_ms(handler_duration_ms);
     }
 
     fn contains_external_context(&self) -> bool {
         (**self).contains_external_context()
+    }
+
+    fn output_budget_applied(&self) -> bool {
+        (**self).output_budget_applied()
     }
 
     fn fallback_token_limit_override(&self) -> Option<usize> {

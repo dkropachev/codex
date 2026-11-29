@@ -1,6 +1,6 @@
 ---
 source: core/tests/suite/scenarios_model_instructions.rs
-assertion_line: 95
+assertion_line: 211
 expression: "context_snapshot::format_request_history_snapshot(\"A same-model catalog refresh appends replacement instructions once without changing tools or the prefix. Compaction starts a new window with the latest base.\",\n&mock.requests(),\n&ContextSnapshotOptions::default().include_request_settings(),)"
 ---
 Scenario: A same-model catalog refresh appends replacement instructions once without changing tools or the prefix. Compaction starts a new window with the latest base.
@@ -16,8 +16,8 @@ Settings:
   stream: true
   tool_choice: "auto"
 -- request 1 (turn) --
-00:additional_tools/developer (2; hash=fa6062102a6aafae):
-        - namespace/functions; hash=15dfd3917845d265
+00:additional_tools/developer (2; hash=21a44f12d7d9961b):
+        - namespace/functions; hash=913d108d0b28d74c
           - function/exec_command
           - function/write_stdin
           - function/request_user_input
@@ -63,8 +63,8 @@ Settings:
 ## Window 2 (after request 4: input diverged at item 01)
 Settings: same as window 1
 -- request 5 (turn) --
-00:additional_tools/developer (2; hash=fa6062102a6aafae):
-        - namespace/functions; hash=15dfd3917845d265
+00:additional_tools/developer (2; hash=21a44f12d7d9961b):
+        - namespace/functions; hash=913d108d0b28d74c
           - function/exec_command
           - function/write_stdin
           - function/request_user_input

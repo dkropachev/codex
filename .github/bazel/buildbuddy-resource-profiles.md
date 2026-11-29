@@ -14,7 +14,7 @@ Set the optional repository variable `CODEX_BUILDBUDDY_RESOURCE_PROFILE` to
 `large` to request 8 CPUs and 32 GB per remote action on x86_64 Linux platform
 test jobs. ARM64 remains on `auto`. Unset the variable or set it to `auto` to
 roll back. Runner sizes, Bazel concurrency, and local test concurrency are
-unchanged. Local calls to `run_bazel_with_buildbuddy.py` accept the same environment
+unchanged. Local calls to `run_bazel.py` accept the same environment
 variable. Without credentials the helper retains local fallback.
 
 The helper forwards the validated profile as

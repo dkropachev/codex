@@ -11,10 +11,9 @@ use codex_analytics::CompactionReason;
 use codex_analytics::CompactionTrigger;
 use codex_features::Feature;
 use codex_model_provider::RemoteCompactionSupport;
-use codex_protocol::error::CodexErrorDetails;
 use codex_protocol::protocol::CodexErrorInfo;
 use codex_protocol::turn_input::CompactionSource;
-use codex_protocol::user_input::UserInput;
+use codex_user_input::ResolvedUserInput;
 use tokio_util::sync::CancellationToken;
 
 #[derive(Clone, Copy)]
@@ -65,6 +64,7 @@ impl SessionTask for CompactTask {
         );
         // Preparation errors must reach the task runner, which reports them to the client.
         session.emit_turn_started(&ctx, TaskKind::Compact).await;
+        session.check_rollout_budget()?;
         let step_context = session
             .capture_step_context(Arc::clone(&ctx), &cancellation_token)
             .await?;
@@ -74,6 +74,7 @@ impl SessionTask for CompactTask {
                 .await?,
         );
         if ctx.config.features.enabled(Feature::TokenBudget) {
+            session.check_rollout_budget()?;
             emit_compact_metric(&session.services.session_telemetry, "token_budget", manual);
             crate::compact_token_budget::run_standalone_compact_task(
                 session,
@@ -99,16 +100,13 @@ impl SessionTask for CompactTask {
             }
             RemoteCompactionSupport::Unsupported => {
                 emit_compact_metric(&session.services.session_telemetry, "local", manual);
-                let input = vec![UserInput::Text {
-                    text: ctx
-                        .config
+                let input = vec![ResolvedUserInput::text(
+                    ctx.config
                         .compact_prompt
                         .as_deref()
                         .unwrap_or(crate::compact::SUMMARIZATION_PROMPT)
                         .to_string(),
-                    // Compaction prompt is synthesized; no UI element ranges to preserve.
-                    text_elements: Vec::new(),
-                }];
+                )];
                 crate::compact::run_compact_task(
                     session.clone(),
                     step_context,
@@ -121,7 +119,7 @@ impl SessionTask for CompactTask {
             }
         };
         if let Err(err) = result {
-            if matches!(err.details(), CodexErrorDetails::TurnAborted) {
+            if super::ends_turn_as_interrupted(&err) {
                 return Err(err);
             }
             let error = err.to_codex_protocol_error();

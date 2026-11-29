@@ -25,8 +25,8 @@ use codex_protocol::protocol::InterAgentCommunication;
 use codex_protocol::protocol::ThreadSettingsOverrides;
 use codex_protocol::protocol::TurnAbortReason;
 use codex_protocol::turn_input::AppServerClientInfo;
-use codex_protocol::turn_input::TurnInput as SubmittedTurnInput;
-use codex_protocol::user_input::UserInput;
+type SubmittedTurnInput = codex_protocol::turn_input::TurnInput<ResolvedUserInput>;
+use codex_user_input::ResolvedUserInput;
 use codex_utils_absolute_path::AbsolutePathBuf;
 use core_test_support::test_codex::local_selections;
 use pretty_assertions::assert_eq;
@@ -103,7 +103,7 @@ async fn submit_start_only(
 
 async fn submit_steer_only(
     session: &Arc<Session>,
-    input: Vec<UserInput>,
+    input: Vec<ResolvedUserInput>,
     expected_turn_id: &str,
 ) -> TurnInputSubmission {
     handle(
@@ -158,10 +158,9 @@ async fn steering_does_not_wait_for_realtime_history() {
             std::time::Duration::from_secs(5),
             handle(
                 &session,
-                TurnInputRequest::user_input(vec![UserInput::Text {
-                    text: "steer without waiting for persistence".to_string(),
-                    text_elements: Vec::new(),
-                }]),
+                TurnInputRequest::user_input(vec![ResolvedUserInput::text(
+                    "steer without waiting for persistence".to_string(),
+                )]),
                 mode,
                 "steer-submission".to_string(),
             ),
@@ -187,27 +186,24 @@ async fn accepted_input_applies_thread_settings() {
     let config = session.get_config().await;
     handle(
         &session,
-        TurnInputRequest::user_input(vec![UserInput::Text {
-            text: "hello".to_string(),
-            text_elements: Vec::new(),
-        }])
-        .with_thread_settings(ThreadSettingsOverrides {
-            environments: Some(local_selections(config.cwd.clone()).into_requests()),
-            approval_policy: Some(config.permissions.approval_policy.value()),
-            approvals_reviewer: Some(codex_config::types::ApprovalsReviewer::AutoReview),
-            sandbox_policy: Some(config.legacy_sandbox_policy()),
-            summary: config.model_reasoning_summary,
-            personality: config.personality,
-            collaboration_mode: Some(CollaborationMode {
-                mode: ModeKind::Default,
-                settings: Settings {
-                    model: turn_context.model_info().slug.clone(),
-                    reasoning_effort: config.model_reasoning_effort.clone(),
-                    developer_instructions: None,
-                },
+        TurnInputRequest::user_input(vec![ResolvedUserInput::text("hello".to_string())])
+            .with_thread_settings(ThreadSettingsOverrides {
+                environments: Some(local_selections(config.cwd.clone()).into_requests()),
+                approval_policy: Some(config.permissions.approval_policy.value()),
+                approvals_reviewer: Some(codex_config::types::ApprovalsReviewer::AutoReview),
+                permission_profile: Some(config.permissions.effective_permission_profile()),
+                summary: config.model_reasoning_summary,
+                personality: config.personality,
+                collaboration_mode: Some(CollaborationMode {
+                    mode: ModeKind::Default,
+                    settings: Settings {
+                        model: turn_context.model_info().slug.clone(),
+                        reasoning_effort: config.model_reasoning_effort.clone(),
+                        developer_instructions: None,
+                    },
+                }),
+                ..Default::default()
             }),
-            ..Default::default()
-        }),
         TurnInputMode::StartOrSteer,
         "sub-1".to_string(),
     )
@@ -276,10 +272,9 @@ async fn rejected_user_idle_start_does_not_apply_app_server_client_info() {
 
     let submission = handle(
         &session,
-        TurnInputRequest::user_input(vec![UserInput::Text {
-            text: "must not mutate active turn".to_string(),
-            text_elements: Vec::new(),
-        }])
+        TurnInputRequest::user_input(vec![ResolvedUserInput::text(
+            "must not mutate active turn".to_string(),
+        )])
         .with_app_server_client_info(AppServerClientInfo {
             name: Some("rejected-client".to_string()),
             version: Some("9.9.9".to_string()),
@@ -310,6 +305,29 @@ async fn rejected_user_idle_start_does_not_apply_app_server_client_info() {
     assert_eq!(client_state, (None, None, false));
 
     session.abort_all_tasks(TurnAbortReason::Interrupted).await;
+}
+
+#[tokio::test]
+async fn saved_message_wake_checks_the_last_started_turn_during_admission() {
+    let (session, _, _rx) = make_session_and_context_with_rx().await;
+    *session.active_turn.lock().await = Some(ActiveTurn::default());
+    for (last_started, reason) in [
+        ("original", NotSubmittedReason::NotIdle),
+        ("successor", NotSubmittedReason::Superseded),
+    ] {
+        session.state.lock().await.last_started_turn_id = Some(last_started.into());
+        let result = handle(
+            &session,
+            TurnInputRequest::user_input(vec![]),
+            TurnInputMode::ContinueIfIdle {
+                expected_previous_turn_id: "original".into(),
+            },
+            "wake".into(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(result, TurnInputSubmission::NotSubmitted { reason });
+    }
 }
 
 #[tokio::test]
@@ -826,10 +844,7 @@ async fn start_only_accepts_user_input_in_plan_mode() {
     let submission = submit_start_only(
         &session,
         SubmittedTurnInput::UserInput {
-            content: vec![UserInput::Text {
-                text: "queued user input".to_string(),
-                text_elements: Vec::new(),
-            }],
+            content: vec![ResolvedUserInput::text("queued user input".to_string())],
             client_id: Some("queued-user-message".to_string()),
         },
     )
@@ -858,10 +873,7 @@ async fn start_or_steer_clears_connector_selection_when_starting() {
 
     let submission = handle(
         &session,
-        TurnInputRequest::user_input(vec![UserInput::Text {
-            text: "new user turn".to_string(),
-            text_elements: Vec::new(),
-        }]),
+        TurnInputRequest::user_input(vec![ResolvedUserInput::text("new user turn".to_string())]),
         TurnInputMode::StartOrSteer,
         "new-user-turn".to_string(),
     )
@@ -1000,10 +1012,7 @@ async fn steer_only_requires_active_turn() {
     let (session, _turn_context, _rx) = make_session_and_context_with_rx().await;
     let submission = submit_steer_only(
         &session,
-        vec![UserInput::Text {
-            text: "steer".to_string(),
-            text_elements: Vec::new(),
-        }],
+        vec![ResolvedUserInput::text("steer".to_string())],
         "missing-turn-id",
     )
     .await;
@@ -1287,10 +1296,7 @@ async fn steer_only_enforces_expected_turn_id() {
             Arc::clone(&turn_context),
             vec![TurnInput::UserInput {
                 metadata: Default::default(),
-                content: vec![UserInput::Text {
-                    text: "hello".to_string(),
-                    text_elements: Vec::new(),
-                }],
+                content: vec![ResolvedUserInput::text("hello".to_string())],
                 client_id: None,
             }],
             NeverEndingTask {
@@ -1302,10 +1308,7 @@ async fn steer_only_enforces_expected_turn_id() {
 
     let submission = submit_steer_only(
         &session,
-        vec![UserInput::Text {
-            text: "steer".to_string(),
-            text_elements: Vec::new(),
-        }],
+        vec![ResolvedUserInput::text("steer".to_string())],
         "different-turn-id",
     )
     .await;
@@ -1326,14 +1329,15 @@ async fn steer_only_enforces_expected_turn_id() {
     }))
     .expect("valid standalone output");
 
+    let request = TurnInputRequest::new(SubmittedTurnInput::ResponseItem(output)).on_start(
+        TurnStartOptions {
+            turn_trigger: Some("automation_cron_scheduled".to_string()),
+            ..Default::default()
+        },
+    );
     let submission = handle(
         &session,
-        TurnInputRequest::new(SubmittedTurnInput::ResponseItem(output)).on_start(
-            TurnStartOptions {
-                turn_trigger: Some("automation_cron_scheduled".to_string()),
-                ..Default::default()
-            },
-        ),
+        request,
         TurnInputMode::StartOrSteer,
         "test-submission".to_string(),
     )
@@ -1390,10 +1394,7 @@ async fn rejects_non_regular_turns() {
                 Arc::clone(&turn_context),
                 vec![TurnInput::UserInput {
                     metadata: Default::default(),
-                    content: vec![UserInput::Text {
-                        text: "hello".to_string(),
-                        text_elements: Vec::new(),
-                    }],
+                    content: vec![ResolvedUserInput::text("hello".to_string())],
                     client_id: None,
                 }],
                 NeverEndingTask {
@@ -1403,10 +1404,7 @@ async fn rejects_non_regular_turns() {
             )
             .await;
 
-        let steer_input = vec![UserInput::Text {
-            text: "steer".to_string(),
-            text_elements: Vec::new(),
-        }];
+        let steer_input = vec![ResolvedUserInput::text("steer".to_string())];
         let steer_submission = submit_steer_only(&session, steer_input.clone(), "turn").await;
         assert_eq!(
             TurnInputSubmission::NotSubmitted {
@@ -1459,10 +1457,9 @@ async fn steer_preserves_request_origin(
             },
         )
         .await;
-    let content = vec![UserInput::Text {
-        text: "Create the worktree now.".to_owned(),
-        text_elements: Vec::new(),
-    }];
+    let content = vec![ResolvedUserInput::text(
+        "Create the worktree now.".to_owned(),
+    )];
     handle(
         &session,
         TurnInputRequest::user_input(content.clone()).on_start(TurnStartOptions {
@@ -1496,6 +1493,33 @@ async fn steer_preserves_request_origin(
     session.abort_all_tasks(TurnAbortReason::Interrupted).await;
 }
 
+#[test]
+fn dictation_metadata_is_captured_per_input_and_removed_from_responses() {
+    use std::collections::HashMap;
+
+    let mut request = TurnInputRequest::user_input(Vec::new())
+        .with_responses_metadata(Some(HashMap::from([
+            ("source".to_owned(), "codex".to_owned()),
+            ("codex_app_used_dictation".to_owned(), "true".to_owned()),
+        ])))
+        .with_responses_metadata_patch(Some(HashMap::from([(
+            "codex_app_used_dictation".to_owned(),
+            "false".to_owned(),
+        )])));
+    assert_eq!(
+        user_input_metadata(&mut request).used_dictation,
+        Some(false)
+    );
+    assert_eq!(
+        request.responsesapi_client_metadata.replacement,
+        Some(HashMap::from([("source".to_owned(), "codex".to_owned())]))
+    );
+    assert_eq!(
+        request.responsesapi_client_metadata.patch,
+        Some(HashMap::new())
+    );
+}
+
 #[tokio::test]
 async fn scored_prompt_keeps_its_submission_item_id() {
     let (session, turn, events) = make_session_and_context_with_rx().await;
@@ -1514,10 +1538,7 @@ async fn scored_prompt_keeps_its_submission_item_id() {
     // A legacy steer can present the same UI client ID as an admitted steer.
     for id in [Some(first), None, Some(second)] {
         let mut request = TurnInputRequest::new(SubmittedTurnInput::UserInput {
-            content: vec![UserInput::Text {
-                text: "identical input".into(),
-                text_elements: vec![],
-            }],
+            content: vec![ResolvedUserInput::text("identical input".into())],
             client_id: Some("same-client-id".into()),
         });
         request.user_item_uuid = id;

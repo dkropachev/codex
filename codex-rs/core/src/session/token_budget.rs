@@ -67,7 +67,10 @@ pub(super) fn has_explicit_settings(config: &Config) -> bool {
             settings.keys().any(|key| {
                 !matches!(
                     key.as_str(),
-                    "enabled" | "mode" | "use_history_notes_extension"
+                    "enabled"
+                        | "mode"
+                        | "use_history_notes_extension"
+                        | "context_window_as_tool_output"
                 )
             })
         })
@@ -75,6 +78,7 @@ pub(super) fn has_explicit_settings(config: &Config) -> bool {
             let mut settings = token_budget.clone();
             settings.mode = TokenBudgetConfig::default().mode;
             settings.use_history_notes_extension = false;
+            settings.context_window_as_tool_output = false;
             settings != TokenBudgetConfig::default()
         })
 }
@@ -101,6 +105,8 @@ pub(super) fn resolve_token_budget(
         mode: configured_token_budget
             .map(|token_budget| token_budget.mode)
             .unwrap_or_default(),
+        context_window_as_tool_output: configured_token_budget
+            .is_some_and(|budget| budget.context_window_as_tool_output),
         use_history_notes_extension: configured_token_budget
             .is_some_and(|token_budget| token_budget.use_history_notes_extension),
         reminder_threshold_tokens: Some(model_defaults.reminder_threshold_tokens),

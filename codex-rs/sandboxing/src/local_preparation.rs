@@ -172,10 +172,8 @@ pub fn prepare_local_sandbox_command(
                     workspace_roots: None,
                     permissions: &permissions,
                     selection: crate::SandboxSelection::Explicit(sandbox),
-                    runtime_readable_paths: &[],
-                    enforce_managed_network: false,
-                    environment_id: None,
-                    network: None,
+                    runtime_readable_paths: Some(&[]),
+                    network: crate::SandboxNetwork::default(),
                     sandbox_policy_cwd: &sandbox_policy_cwd,
                     sandbox_exe: runtime
                         .linux_sandbox_executable

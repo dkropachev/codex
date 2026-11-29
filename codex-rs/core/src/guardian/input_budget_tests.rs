@@ -57,7 +57,13 @@ async fn finalization_exports_loss_totals_only_for_accepted_input(window: i64) {
         .collect();
     let mut input = vec![TurnInput::UserInput {
         metadata: Default::default(),
-        content: context.clone().into_user_inputs().unwrap(),
+        content: context
+            .clone()
+            .into_user_inputs()
+            .unwrap()
+            .into_iter()
+            .map(ResolvedUserInput::from_client)
+            .collect(),
         client_id: None,
     }];
     session
@@ -215,18 +221,24 @@ async fn finalization_bounds_the_complete_model_visible_item() {
     let context = required_context_with_history(history, "required action".to_owned());
     let mut input = vec![TurnInput::UserInput {
         metadata: Default::default(),
-        content: context.clone().into_user_inputs().unwrap(),
+        content: context
+            .clone()
+            .into_user_inputs()
+            .unwrap()
+            .into_iter()
+            .map(codex_user_input::ResolvedUserInput::from_client)
+            .collect(),
         client_id: None,
     }];
     let [TurnInput::UserInput { content, .. }] = input.as_slice() else {
         unreachable!("the test constructs one Guardian user input");
     };
     assert!(!crate::context::guardian_model_context_item_is_bounded(
-        &session.response_item_from_user_input(content.clone())
+        &session.response_item_from_user_input(content)
     ));
     let approval_start = content
         .iter()
-        .position(|item| matches!(item, UserInput::Text { text, .. } if text.starts_with(">>> APPROVAL REQUEST START\n")))
+        .position(|item| matches!(item, codex_user_input::ResolvedUserInput::Text { text, .. } if text.starts_with(">>> APPROVAL REQUEST START\n")))
         .unwrap();
     let approval_request = content[approval_start..].to_vec();
     session
@@ -244,7 +256,7 @@ async fn finalization_bounds_the_complete_model_visible_item() {
     let [TurnInput::UserInput { content, .. }] = input.as_slice() else {
         panic!("Guardian should retain one user input");
     };
-    let mut item = session.response_item_from_user_input(content.clone());
+    let mut item = session.response_item_from_user_input(content);
     Session::stamp_response_item_for_history(&mut item, &step.turn.sub_id);
     crate::session::assign_missing_item_id(
         &mut item,
@@ -274,7 +286,7 @@ async fn finalization_bounds_the_complete_model_visible_item() {
     let text = content
         .iter()
         .filter_map(|item| match item {
-            codex_protocol::user_input::UserInput::Text { text, .. } => Some(text.as_str()),
+            codex_user_input::ResolvedUserInput::Text { text, .. } => Some(text.as_str()),
             _ => None,
         })
         .collect::<String>();
@@ -286,7 +298,13 @@ async fn finalization_bounds_the_complete_model_visible_item() {
 async fn cancelled_startup_does_not_record_unselected_review_evidence() {
     let (session, turn, events) = crate::session::tests::make_session_and_context_with_rx().await;
     let context = required_context("unselected review evidence ".repeat(/*n*/ 10_000));
-    let content = context.clone().into_user_inputs().unwrap();
+    let content = context
+        .clone()
+        .into_user_inputs()
+        .unwrap()
+        .into_iter()
+        .map(ResolvedUserInput::from_client)
+        .collect();
     session
         .services
         .thread_extension_data
@@ -370,7 +388,13 @@ async fn finalization_overflow_marks_the_reviewer_exhausted() {
     let context = required_context("required action".to_owned());
     let mut input = vec![TurnInput::UserInput {
         metadata: Default::default(),
-        content: context.clone().into_user_inputs().unwrap(),
+        content: context
+            .clone()
+            .into_user_inputs()
+            .unwrap()
+            .into_iter()
+            .map(ResolvedUserInput::from_client)
+            .collect(),
         client_id: None,
     }];
     session
@@ -416,10 +440,7 @@ async fn compacted_review_restores_originals_once_and_persists_the_request_prefi
         .record_user_prompt_and_emit_turn_item(
             &step.turn,
             &step.settings.model_info,
-            &[codex_protocol::user_input::UserInput::Text {
-                text: instruction.clone(),
-                text_elements: vec![],
-            }],
+            &[ResolvedUserInput::text(instruction.clone())],
             /*client_id*/ None,
             crate::session::UserInputMetadata {
                 acceptance_order: Some(0),
@@ -461,28 +482,8 @@ async fn compacted_review_restores_originals_once_and_persists_the_request_prefi
         &[],
     )
     .unwrap();
-    let elastic = (budgeting == ContextBudgeting::Elastic).then(|| {
-        let section = codex_guardian_context::ElasticSection::TrustedSkills;
-        let mut policy = codex_guardian_context::ElasticBudgetConfig::default();
-        policy.sections.insert(
-            section,
-            codex_guardian_context::ElasticSectionLimits::new(
-                /*min_total_section_tokens*/ 1, /*max_section_entry_tokens*/ 1,
-            )
-            .unwrap(),
-        );
-        let minimum = codex_guardian_context::DEFAULT_MAX_INPUT_TOKENS
-            - usize::try_from(policy.total_minimum_tokens()).unwrap()
-            + 1;
-        policy.sections.insert(
-            section,
-            codex_guardian_context::ElasticSectionLimits::new(
-                minimum, /*max_section_entry_tokens*/ 1,
-            )
-            .unwrap(),
-        );
-        policy
-    });
+    let elastic = (budgeting == ContextBudgeting::Elastic)
+        .then(core_test_support::guardian::elastic_budget_config);
     step.turn.extension_data.insert(RetainedReviewContext {
         context: context.retained_instructions(),
         elastic,

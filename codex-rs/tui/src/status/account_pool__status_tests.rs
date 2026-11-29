@@ -73,6 +73,7 @@ async fn status_snapshot_shows_chatgpt_pool_active_member() {
         unavailable_count: 0,
     };
     let usage = TokenUsage {
+        cache_write_input_tokens: 0,
         input_tokens: 500,
         cached_input_tokens: 0,
         output_tokens: 250,
@@ -130,6 +131,7 @@ async fn status_snapshot_shows_chatgpt_pool_unavailable_members() {
         unavailable_count: 2,
     };
     let usage = TokenUsage {
+        cache_write_input_tokens: 0,
         input_tokens: 500,
         cached_input_tokens: 0,
         output_tokens: 250,
@@ -187,6 +189,7 @@ async fn status_snapshot_shows_chatgpt_pool_without_active_member() {
         unavailable_count: 0,
     };
     let usage = TokenUsage {
+        cache_write_input_tokens: 0,
         input_tokens: 500,
         cached_input_tokens: 0,
         output_tokens: 250,

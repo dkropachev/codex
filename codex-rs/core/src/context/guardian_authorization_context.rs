@@ -3,7 +3,6 @@ use codex_protocol::models::ContentItem;
 use codex_protocol::models::ContentItemKind;
 use codex_protocol::models::ContentItemMetadata;
 use codex_protocol::models::InternalChatMessageMetadataPassthrough;
-use codex_protocol::models::ResponseInputItem;
 use codex_protocol::models::ResponseItem;
 use codex_protocol::models::input_text;
 use codex_protocol::user_input::UserInput;
@@ -197,7 +196,17 @@ fn truncate_guardian_context_text(text: &str, max_tokens: usize) -> String {
 }
 
 pub(crate) fn guardian_model_input_tokens(items: &[UserInput]) -> usize {
-    let mut item: ResponseItem = ResponseInputItem::from(items.to_vec()).into();
+    let resolved = items
+        .iter()
+        .cloned()
+        .map(codex_user_input::ResolvedUserInput::from_client)
+        .collect::<Vec<_>>();
+    let mut item: ResponseItem = codex_user_input::ResolvedUserInput::into_message(
+        &resolved,
+        codex_user_input::LocalImagePreparation::Process,
+    )
+    .0
+    .into();
     if let ResponseItem::Message {
         content,
         internal_chat_message_metadata_passthrough,

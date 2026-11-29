@@ -122,6 +122,7 @@ impl PreparedTurnInputSettings {
             initiating_agent_path,
             root_turn_id,
             cyber_access_program,
+            inherited_client_metadata,
         } = self.start_options;
         let helper_admission =
             if kind == TurnStartKind::User && turn_trigger.as_deref() != Some("queue") {
@@ -175,6 +176,14 @@ impl PreparedTurnInputSettings {
                 .mcp_runtime
                 .set_elicitations_auto_deny(client_info.mcp_elicitations_auto_deny);
         }
+        turn_context
+            .turn_metadata_state
+            .update_responsesapi_client_metadata(
+                codex_protocol::turn_input::ResponsesApiClientMetadataUpdate {
+                    replacement: Some(inherited_client_metadata),
+                    ..Default::default()
+                },
+            );
         if let Some(turn_trigger) = turn_trigger {
             turn_context
                 .turn_metadata_state

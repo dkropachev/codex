@@ -1,18 +1,19 @@
 ---
 source: core/tests/suite/scenarios_partial_answers.rs
-assertion_line: 325
-expression: "context_snapshot::format_request_history_snapshot(\"A worker inherits the parent prefix unchanged and receives its own instructions. Requests are grouped by parent, then child.\",\n&requests, &ContextSnapshotOptions::default().rewrite_known_segments())"
+assertion_line: 333
+expression: "context_snapshot::format_request_history_snapshot(\"A worker inherits the parent prefix, then receives its own window hint and instructions. Requests are grouped by parent, then child.\",\n&requests, &ContextSnapshotOptions::default().rewrite_known_segments())"
 ---
-Scenario: A worker inherits the parent prefix unchanged and receives its own instructions. Requests are grouped by parent, then child.
+Scenario: A worker inherits the parent prefix, then receives its own window hint and instructions. Requests are grouped by parent, then child.
 
 ## Window 1
 -- request 1 (turn) --
-00:additional_tools/developer (2; hash=05b238f71499f371):
-        - namespace/functions; hash=b6728902c5f05432
+00:additional_tools/developer (2; hash=471b58838a08d97d):
+        - namespace/functions; hash=b4b4979a0e0e68ab
           - custom/exec
           - function/wait
           - function/request_user_input
-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=e09d95a9e8f2f018
+          - function/new_context
+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=18d852645a049031
           - function/followup_task
           - function/interrupt_agent
           - function/list_agents
@@ -23,38 +24,52 @@ Scenario: A worker inherits the parent prefix unchanged and receives its own ins
     <MODEL_INSTRUCTIONS>
 02:message/developer:
     <MODEL_INSTRUCTIONS>
-03:message/developer[2]:
+03:message/developer[3]:
     [01] Coordinate the investigation.
-    [02] <PERMISSIONS_INSTRUCTIONS>
-04:message/developer:
-    You are /root. Coordinate the investigation.
+    [02] <context_window_guidance>
+        For tasks that may span context windows, use `notes` to maintain a concise checkpoint of the goal, decis... notes, but writes are limited to the current thread. [hash=3eea124e6983e23d]
+
+        It is a good idea to take incremental notes while you work so that you do not miss any important info. Y...ver-run the context window without any documentation. [hash=6d014a8420d908e2]
+
+        If Previous context window id is present in `<context_window>`, it means a context reset occurred and th...tems`, or `search_contents` to locate the item first. [hash=e2d9878e9e72f8c8]
+
+        Treat notes and history as internal bookkeeping. Do not mention them in user-facing messages.
+
+        </context_window_guidance>
+    [03] <PERMISSIONS_INSTRUCTIONS>
+04:function_call_output/agent.thread_hint:Agent name: /root
+    First context window id: <UUID 1>
+    Current context window id: <UUID 1>
 05:message/developer:
+    You are /root. Coordinate the investigation.
+06:message/developer:
     <MULTI_AGENT_MODE>
-06:message/user:
-    <ENVIRONMENT_CONTEXT>
 07:message/user:
+    <ENVIRONMENT_CONTEXT>
+08:message/user:
     Give me both results.
 -- request 2 (turn) --
-08:message/assistant:
-    The first result is ready.
 09:message/assistant:
-    Checking the remaining result.
+    The first result is ready.
 10:message/assistant:
+    Checking the remaining result.
+11:message/assistant:
     The second result is ready.
-11:message/user:
+12:message/user:
     Have a worker check both results.
 -- request 3 (turn) --
-12:function_call/collaboration.spawn_agent:{"fork_turns":"all","message":"Check both inherited results.","task_name":"worker"}
-13:function_call_output:{"task_name":"/root/worker"}
+13:function_call/collaboration.spawn_agent:{"fork_turns":"all","message":"Check both inherited results.","task_name":"worker"}
+14:function_call_output:{"task_name":"/root/worker"}
 
-## Window 2 (after request 3: input diverged at item 13)
+## Window 2 (after request 3: input diverged at item 14)
 -- request 4 (turn) --
-00:additional_tools/developer (2; hash=05b238f71499f371):
-        - namespace/functions; hash=b6728902c5f05432
+00:additional_tools/developer (2; hash=471b58838a08d97d):
+        - namespace/functions; hash=b4b4979a0e0e68ab
           - custom/exec
           - function/wait
           - function/request_user_input
-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=e09d95a9e8f2f018
+          - function/new_context
+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=18d852645a049031
           - function/followup_task
           - function/interrupt_agent
           - function/list_agents
@@ -65,33 +80,49 @@ Scenario: A worker inherits the parent prefix unchanged and receives its own ins
     <MODEL_INSTRUCTIONS>
 02:message/developer:
     <MODEL_INSTRUCTIONS>
-03:message/developer[2]:
+03:message/developer[3]:
     [01] Coordinate the investigation.
-    [02] <PERMISSIONS_INSTRUCTIONS>
-04:message/developer:
-    You are /root. Coordinate the investigation.
+    [02] <context_window_guidance>
+        For tasks that may span context windows, use `notes` to maintain a concise checkpoint of the goal, decis... notes, but writes are limited to the current thread. [hash=3eea124e6983e23d]
+
+        It is a good idea to take incremental notes while you work so that you do not miss any important info. Y...ver-run the context window without any documentation. [hash=6d014a8420d908e2]
+
+        If Previous context window id is present in `<context_window>`, it means a context reset occurred and th...tems`, or `search_contents` to locate the item first. [hash=e2d9878e9e72f8c8]
+
+        Treat notes and history as internal bookkeeping. Do not mention them in user-facing messages.
+
+        </context_window_guidance>
+    [03] <PERMISSIONS_INSTRUCTIONS>
+04:function_call_output/agent.thread_hint:Agent name: /root
+    First context window id: <UUID 1>
+    Current context window id: <UUID 1>
 05:message/developer:
+    You are /root. Coordinate the investigation.
+06:message/developer:
     <MULTI_AGENT_MODE>
-06:message/user:
-    <ENVIRONMENT_CONTEXT>
 07:message/user:
+    <ENVIRONMENT_CONTEXT>
+08:message/user:
     Give me both results.
-08:message/assistant:
-    The first result is ready.
 09:message/assistant:
-    Checking the remaining result.
+    The first result is ready.
 10:message/assistant:
+    Checking the remaining result.
+11:message/assistant:
     The second result is ready.
-11:message/user:
+12:message/user:
     Have a worker check both results.
-12:function_call/collaboration.spawn_agent:{"fork_turns":"all","message":"Check both inherited results.","task_name":"worker"}
-13:function_call_output:aborted
-14:message/developer:
-    You are now a newly spawned child agent. The preceding conversation is inherited parent context. Follow ...are not inherited. Report your result to your parent. [hash=0e586a5d405d39db]
+13:function_call/collaboration.spawn_agent:{"fork_turns":"all","message":"Check both inherited results.","task_name":"worker"}
+14:function_call_output:aborted
 15:message/developer:
-    Check both results independently.
+    You are now a newly spawned child agent. The preceding conversation is inherited parent context. Follow ...are not inherited. Report your result to your parent. [hash=0e586a5d405d39db]
 16:message/developer:
-    You are a worker. Report to your parent.
+    Check both results independently.
 17:message/developer:
+    You are a worker. Report to your parent.
+18:function_call_output/agent.thread_hint:Agent name: /root/worker
+    First context window id: <UUID 2>
+    Current context window id: <UUID 2>
+19:message/developer:
     <MULTI_AGENT_MODE>
-18:agent_message
+20:agent_message

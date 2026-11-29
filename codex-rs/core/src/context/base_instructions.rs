@@ -1,12 +1,12 @@
 //! Initial base instructions, recorded in history for incremental-tools windows.
 
 use super::ContextualUserFragment;
-use crate::utils::json::serialized_json_bytes;
 use codex_protocol::ResponseItemId;
 use codex_protocol::models::ContentItem;
 use codex_protocol::models::ContentItemKind;
 use codex_protocol::models::ResponseItem;
 use codex_protocol::models::input_text;
+use codex_utils_string::serialized_json_bytes;
 use codex_utils_string::take_bytes_at_char_boundary;
 use uuid::Uuid;
 

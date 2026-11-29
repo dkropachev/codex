@@ -181,7 +181,13 @@ async fn refresh(test: &TestCodex, mcp: &MockServer) -> Result<()> {
     );
     let result = test
         .codex
-        .call_mcp_tool("sample", "lookup", Some(json!({})), /*meta*/ None)
+        .call_mcp_tool(
+            "sample",
+            /*environment_id*/ None,
+            "lookup",
+            Some(json!({})),
+            /*meta*/ None,
+        )
         .await?;
     assert_ne!(result.is_error, Some(true));
     Ok(())

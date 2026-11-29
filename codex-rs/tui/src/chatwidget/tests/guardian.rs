@@ -216,6 +216,9 @@ async fn auto_review_denials_are_scoped_to_thread() {
     let (mut chat, mut rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
     let thread_id = ThreadId::new();
     let mut session = crate::session_state::ThreadSessionState {
+        read_only_history: false,
+        thread_settings_confirmed: true,
+        primary_environment_cwd: None,
         windows_sandbox_host: crate::app::WindowsSandboxHost::Local,
         thread_id,
         forked_from_id: None,
@@ -844,6 +847,7 @@ async fn guardian_cleanup_drops_stale_reviews_and_restores_mcp_status() {
 
     handle_turn_started(&mut chat, "turn-1");
     chat.on_mcp_server_status_updated(McpServerStatusUpdatedNotification {
+        environment_id: None,
         thread_id: None,
         name: "alpha".to_string(),
         status: McpServerStartupState::Starting,

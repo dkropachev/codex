@@ -75,9 +75,6 @@ async fn reserve_with_precondition(
         {
             *active_turn = None;
         }
-        if active_turn.is_some() {
-            return Err(NotSubmittedReason::NotIdle);
-        }
         match precondition {
             ReservationPrecondition::Any => {}
             ReservationPrecondition::PreviousTurn(expected_previous_turn_id) => {
@@ -87,6 +84,9 @@ async fn reserve_with_precondition(
                     return Err(NotSubmittedReason::Superseded);
                 }
             }
+        }
+        if active_turn.is_some() {
+            return Err(NotSubmittedReason::NotIdle);
         }
         let active_turn = active_turn.get_or_insert_with(ActiveTurn::default);
         Arc::clone(&active_turn.turn_state)

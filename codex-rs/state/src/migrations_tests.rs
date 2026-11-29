@@ -47,12 +47,12 @@ async fn released_fork_migration_history_upgrades_without_rewriting_versions() {
         .await
         .expect("sqlite database should open");
 
-    migrator_through(/*version*/ 67)
+    migrator_through(/*version*/ 70)
         .run(&pool)
         .await
         .expect("released fork migrations should apply");
     let released_history = sqlx::query(
-        "SELECT version, description, checksum FROM _sqlx_migrations WHERE version <= 67 ORDER BY version",
+        "SELECT version, description, checksum FROM _sqlx_migrations WHERE version <= 70 ORDER BY version",
     )
     .fetch_all(&pool)
     .await
@@ -71,7 +71,7 @@ async fn released_fork_migration_history_upgrades_without_rewriting_versions() {
             .iter()
             .map(|(version, _, _)| *version)
             .collect::<Vec<_>>(),
-        (1_i64..=67).collect::<Vec<_>>()
+        (1_i64..=70).collect::<Vec<_>>()
     );
 
     pool.close().await;
@@ -84,7 +84,7 @@ async fn released_fork_migration_history_upgrades_without_rewriting_versions() {
         .expect("current migrations should upgrade the released fork database");
 
     let preserved_history = sqlx::query(
-        "SELECT version, description, checksum FROM _sqlx_migrations WHERE version <= 67 ORDER BY version",
+        "SELECT version, description, checksum FROM _sqlx_migrations WHERE version <= 70 ORDER BY version",
     )
     .fetch_all(&pool)
     .await
@@ -101,7 +101,7 @@ async fn released_fork_migration_history_upgrades_without_rewriting_versions() {
     assert_eq!(preserved_history, released_history);
 
     let added_migrations = sqlx::query(
-        "SELECT version, description FROM _sqlx_migrations WHERE version >= 68 ORDER BY version",
+        "SELECT version, description FROM _sqlx_migrations WHERE version >= 71 ORDER BY version",
     )
     .fetch_all(&pool)
     .await
@@ -117,9 +117,8 @@ async fn released_fork_migration_history_upgrades_without_rewriting_versions() {
     assert_eq!(
         added_migrations,
         vec![
-            (68, "guardian review feedback".to_string()),
-            (69, "thread read state".to_string()),
-            (70, "threads attached parent".to_string()),
+            (71, "session model ids".to_string()),
+            (72, "thread listing indexes".to_string()),
         ]
     );
 
@@ -235,18 +234,21 @@ INSERT INTO guardian_review_feedback (id, thread_id, record)
 VALUES ('review-1', 'reviewed-thread', X'010203');
 INSERT INTO thread_read_receipts (thread_id, first_unread_turn, revision, last_published_turn)
 VALUES ('reviewed-thread', 'turn-1', 'revision-1', 'turn-2');
+INSERT INTO session_model_ids (session_id, kind, external_key, ordinal, initial_state)
+VALUES ('reviewed-thread', 'message', 'message-1', 0, 'initial');
         "#,
     )
     .execute(pool)
     .await
-    .expect("new tables should accept guardian feedback and read receipts");
+    .expect("new tables should accept guardian feedback, read receipts, and session model IDs");
 
-    let stored = sqlx::query_as::<_, (String, Vec<u8>, String, String, String)>(
+    let stored = sqlx::query_as::<_, (String, Vec<u8>, String, String, String, String)>(
         r#"
 SELECT feedback.thread_id, feedback.record, receipts.first_unread_turn,
-       receipts.revision, receipts.last_published_turn
+       receipts.revision, receipts.last_published_turn, model_ids.external_key
 FROM guardian_review_feedback AS feedback
 JOIN thread_read_receipts AS receipts ON receipts.thread_id = feedback.thread_id
+JOIN session_model_ids AS model_ids ON model_ids.session_id = feedback.thread_id
 WHERE feedback.id = 'review-1'
         "#,
     )
@@ -261,6 +263,7 @@ WHERE feedback.id = 'review-1'
             "turn-1".to_string(),
             "revision-1".to_string(),
             "turn-2".to_string(),
+            "message-1".to_string(),
         )
     );
 }

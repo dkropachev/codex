@@ -1,14 +1,14 @@
 ---
 source: core/tests/suite/scenarios_exec_tools.rs
-assertion_line: 415
+assertion_line: 427
 expression: snapshot
 ---
 Scenario: Code Mode appends complete changed tool entries and namespace instructions in combined developer messages. Namespace clearing, eager/deferred movement, remove-all and re-enabling preserve context. Common instructions and shared types stay frozen while nested methods update; compaction installs the latest full catalog.
 
 ## Window 1
 -- request 1 (turn) --
-00:additional_tools/developer (1; hash=eb58c7c7e29f1df2):
-        - namespace/functions; hash=57182fd514e7ff08
+00:additional_tools/developer (1; hash=434a910e427b720b):
+        - namespace/functions; hash=1b5287b1de270519
           - custom/exec
           - function/wait
           - function/request_user_input
@@ -134,8 +134,8 @@ Scenario: Code Mode appends complete changed tool entries and namespace instruct
 
 ## Window 2 (after request 10: settings changed (model))
 -- request 11 (turn) --
-00:additional_tools/developer (1; hash=eb58c7c7e29f1df2):
-        - namespace/functions; hash=57182fd514e7ff08
+00:additional_tools/developer (1; hash=434a910e427b720b):
+        - namespace/functions; hash=1b5287b1de270519
           - custom/exec
           - function/wait
           - function/request_user_input
@@ -269,8 +269,8 @@ Scenario: Code Mode appends complete changed tool entries and namespace instruct
 
 ## Window 3 (after request 11: settings changed (model))
 -- request 12 (turn) --
-00:additional_tools/developer (1; hash=eb58c7c7e29f1df2):
-        - namespace/functions; hash=57182fd514e7ff08
+00:additional_tools/developer (1; hash=434a910e427b720b):
+        - namespace/functions; hash=1b5287b1de270519
           - custom/exec
           - function/wait
           - function/request_user_input
@@ -412,8 +412,8 @@ Scenario: Code Mode appends complete changed tool entries and namespace instruct
 
 ## Window 4 (after request 13: input diverged at item 00)
 -- request 14 (turn) --
-00:additional_tools/developer (1; hash=c5bb1dc24e3e5607):
-        - namespace/functions; hash=c2185286570cda49
+00:additional_tools/developer (1; hash=f5ca5851e9d65e0e):
+        - namespace/functions; hash=08ce0c93b6f31a10
           - custom/exec
           - function/wait
           - function/request_user_input
