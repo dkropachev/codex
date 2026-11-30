@@ -123,7 +123,7 @@ enum InputBoundary {
 }
 
 fn capture_request(number: usize, entry: &SnapshotEntry<'_>) -> CapturedRequest {
-    let (kind, input, settings) = match entry.source {
+    let (kind, mut input, settings) = match entry.source {
         SnapshotSource::Captured(request) => {
             let kind = request
                 .header("x-codex-turn-metadata")
@@ -139,6 +139,20 @@ fn capture_request(number: usize, entry: &SnapshotEntry<'_>) -> CapturedRequest 
         }
         SnapshotSource::Items(items) => ("items".to_string(), Value::Array(items.to_vec()), None),
     };
+    // Physical continuation cuts depend on metadata and host path lengths. Compare logical
+    // permission text here; request-boundary tests separately verify each part's hard cap.
+    let items = input
+        .as_array_mut()
+        .expect("request input should be an array");
+    let mut index = 0;
+    while index < items.len() {
+        if let Some((count, text)) = crate::instruction_parts::scoped_permissions(&items[index..]) {
+            let mut item = items[index].clone();
+            item["content"][0]["text"] = Value::String(text);
+            items.splice(index..index + count, [item]);
+        }
+        index += 1;
+    }
     // Base instructions live in an annotated developer content part. Keep its
     // location for rendering, while still excluding transport metadata from window comparison.
     let mut model_instruction_parts: Vec<_> = input

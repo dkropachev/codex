@@ -1,7 +1,8 @@
-//! Bounds newly appended tool catalog text after history IDs and metadata are present.
+//! Bounds new tool catalog and scoped permission text after history IDs and metadata are present.
 //! Structured declarations are bounded separately; already retained history is never partitioned.
 
 use crate::context::ContextualUserFragment;
+use crate::context::PermissionsInstructions;
 use codex_protocol::ResponseItemId;
 use codex_protocol::models::ContentItem;
 use codex_protocol::models::ContentItemKind;
@@ -14,6 +15,10 @@ use codex_utils_string::take_bytes_at_char_boundary;
 pub(super) const MAX_ITEM_BYTES: usize = 40_000;
 const TEXT_ITEM_BYTES: usize = 4_000;
 const CONTENT_KIND: &str = "tools.namespace_instructions";
+pub(super) const SCOPED_PERMISSION_KIND: &str = "permissions.scoped_instructions";
+const PERMISSION_ITEM_BYTES: usize = 1_000;
+// Leave room for framing and ordinary metadata so volatile stamps do not shift payload cuts.
+const PERMISSION_PAYLOAD_BYTES: usize = 256;
 
 pub(super) struct ToolInstructions {
     text: String,
@@ -65,21 +70,29 @@ fn part_item(template: &ResponseItem, text: &str, part: usize, parts: usize) -> 
         {
             Some([kind]) if kind.0 == "tools.incremental_update" => "Tool catalog update",
             Some([kind]) if kind.0 == "tools.removed_definition" => "Tool catalog removal notice",
+            Some([kind]) if kind.0 == SCOPED_PERMISSION_KIND => "Scoped permission instructions",
             _ => "Tool namespace instructions",
         };
         let bytes = text.len();
         // Fixed-width counts make sizing independent of the final number of parts.
-        *content = vec![ContentItem::InputText {
-            text: format!(
-                "{label}, part {part:020}/{parts:020}. Join these {parts:020} consecutive payloads without separators to recover the complete instruction.\nPayload ({bytes:020} UTF-8 bytes):\n{text}"
-            ),
-        }];
+        let text = format!(
+            "{label}, part {part:020}/{parts:020}. Join these {parts:020} consecutive payloads without separators to recover the complete instruction.\nPayload ({bytes:020} UTF-8 bytes):\n{text}"
+        );
+        let text = if matches!(internal_chat_message_metadata_passthrough.as_ref().and_then(|metadata| metadata.content_item_kinds.as_deref()), Some([kind]) if kind.0 == SCOPED_PERMISSION_KIND)
+        {
+            // Retained-context matching must recognize every continuation as permission text.
+            let (start, end) = PermissionsInstructions::type_markers();
+            format!("{start}{text}{end}")
+        } else {
+            text
+        };
+        *content = vec![ContentItem::InputText { text }];
     }
     item
 }
 
-/// Finalizes only fresh typed tool instructions, after stamping and before their first append.
-pub(crate) fn bound_tool_instruction_items(items: Vec<ResponseItem>) -> Vec<ResponseItem> {
+/// Finalizes fresh typed world-state instructions after stamping and before their first append.
+pub(crate) fn bound_world_state_instruction_items(items: Vec<ResponseItem>) -> Vec<ResponseItem> {
     let mut bounded = Vec::new();
     for item in items {
         let ResponseItem::Message {
@@ -96,11 +109,22 @@ pub(crate) fn bound_tool_instruction_items(items: Vec<ResponseItem>) -> Vec<Resp
             bounded.push(item);
             continue;
         };
-        let supported_kind = matches!(metadata.content_item_kinds.as_deref(), Some([kind]) if matches!(kind.0.as_str(), CONTENT_KIND | "tools.incremental_update" | "tools.removed_definition"));
+        let scoped_permissions = matches!(metadata.content_item_kinds.as_deref(), Some([kind]) if kind.0 == SCOPED_PERMISSION_KIND);
+        let target_bytes = if scoped_permissions {
+            PERMISSION_ITEM_BYTES
+        } else {
+            TEXT_ITEM_BYTES
+        };
+        let max_bytes = if scoped_permissions {
+            10_000
+        } else {
+            MAX_ITEM_BYTES
+        };
+        let supported_kind = matches!(metadata.content_item_kinds.as_deref(), Some([kind]) if matches!(kind.0.as_str(), CONTENT_KIND | "tools.incremental_update" | "tools.removed_definition" | SCOPED_PERMISSION_KIND));
         if role != "developer"
             || !supported_kind
             || text.is_empty()
-            || serialized_bytes(&item) <= TEXT_ITEM_BYTES
+            || serialized_bytes(&item) <= target_bytes
         {
             bounded.push(item);
             continue;
@@ -125,19 +149,19 @@ pub(crate) fn bound_tool_instruction_items(items: Vec<ResponseItem>) -> Vec<Resp
             /*parts*/ 1,
         );
         let minimum_bytes = serialized_bytes(&minimum);
-        let limit = if minimum_bytes <= TEXT_ITEM_BYTES {
-            TEXT_ITEM_BYTES
-        } else if serialized_bytes(&item) <= MAX_ITEM_BYTES {
+        let limit = if minimum_bytes <= target_bytes {
+            target_bytes
+        } else if serialized_bytes(&item) <= max_bytes {
             // Preexisting large metadata can exceed the preferred 1K-token text target.
             bounded.push(item);
             continue;
-        } else if minimum_bytes <= MAX_ITEM_BYTES {
-            MAX_ITEM_BYTES
+        } else if minimum_bytes <= max_bytes {
+            max_bytes
         } else {
             // An independently oversized metadata envelope cannot be repaired by splitting text.
             tracing::warn!(
                 minimum_bytes,
-                "tool instruction metadata leaves no room for a continuation"
+                "world-state instruction metadata leaves no room for a continuation"
             );
             bounded.push(item);
             continue;
@@ -156,6 +180,9 @@ pub(crate) fn bound_tool_instruction_items(items: Vec<ResponseItem>) -> Vec<Resp
                 if serialized_bytes(&part_item(
                     &template, payload, /*part*/ 1, /*parts*/ 1,
                 )) <= limit
+                    && (!scoped_permissions
+                        || serde_json::to_vec(payload)
+                            .is_ok_and(|bytes| bytes.len() <= PERMISSION_PAYLOAD_BYTES))
                 {
                     low = middle;
                 } else {

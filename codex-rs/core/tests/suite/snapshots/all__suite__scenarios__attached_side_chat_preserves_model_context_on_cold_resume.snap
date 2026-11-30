@@ -1,21 +1,21 @@
 ---
 source: core/tests/suite/scenarios.rs
-assertion_line: 3569
+assertion_line: 3658
 expression: "context_snapshot::format_request_history_snapshot(\"A side chat receives the parent turn as reference, adds its own turn, and resumes from disk with the policy and prior answer intact.\",\n&requests, &ContextSnapshotOptions::default(),)"
 ---
 Scenario: A side chat receives the parent turn as reference, adds its own turn, and resumes from disk with the policy and prior answer intact.
 
 ## Window 1
 -- request 1 (turn) --
-00:additional_tools/developer (3; hash=5ca94f2750af9369):
-        - namespace/functions; hash=7d3d72aca93bf1f6
+00:additional_tools/developer (3; hash=fe64cc98b092fa85):
+        - namespace/functions; hash=ce8c7f61faec6d3b
           - custom/exec
           - function/wait
           - function/request_user_input
           - function/request_user_input_async
         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
           - function/sleep
-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=e09d95a9e8f2f018
+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=18d852645a049031
           - function/followup_task
           - function/interrupt_agent
           - function/list_agents
@@ -145,15 +145,15 @@ Scenario: A side chat receives the parent turn as reference, adds its own turn, 
 
 ## Window 2 (after request 1: settings changed (prompt_cache_key))
 -- request 2 (turn) --
-00:additional_tools/developer (3; hash=5ca94f2750af9369):
-        - namespace/functions; hash=7d3d72aca93bf1f6
+00:additional_tools/developer (3; hash=fe64cc98b092fa85):
+        - namespace/functions; hash=ce8c7f61faec6d3b
           - custom/exec
           - function/wait
           - function/request_user_input
           - function/request_user_input_async
         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
           - function/sleep
-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=e09d95a9e8f2f018
+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=18d852645a049031
           - function/followup_task
           - function/interrupt_agent
           - function/list_agents

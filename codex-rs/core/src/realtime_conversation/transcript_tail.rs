@@ -10,9 +10,9 @@ use codex_protocol::protocol::HasLegacyEvent;
 use codex_protocol::protocol::ItemCompletedEvent;
 use codex_protocol::protocol::TurnCompleteEvent;
 use codex_protocol::protocol::TurnStartedEvent;
-use codex_protocol::user_input::UserInput;
 use codex_rollout::RolloutItem;
 use codex_thread_store::PersistContext;
+use codex_user_input::ResolvedUserInput;
 use std::sync::Arc;
 
 #[expect(
@@ -36,19 +36,13 @@ pub(super) async fn record(
     let recording_turn = running_turn.is_none();
     let turn = running_turn.unwrap_or(recording_context);
     // Persist a bounded model projection while client history keeps the complete speech.
-    let model_content = vec![UserInput::Text {
-        text: match source {
-            RealtimeDelegationSource::Handoff => {
-                super::wrap_realtime_delegation_input("", Some(&text), source)
-            }
-            RealtimeDelegationSource::TranscriptTailFlush => text.clone(),
-        },
-        text_elements: Vec::new(),
-    }];
-    let content = vec![UserInput::Text {
-        text,
-        text_elements: Vec::new(),
-    }];
+    let model_content = vec![ResolvedUserInput::text(match source {
+        RealtimeDelegationSource::Handoff => {
+            super::wrap_realtime_delegation_input("", Some(&text), source)
+        }
+        RealtimeDelegationSource::TranscriptTailFlush => text.clone(),
+    })];
+    let input = ResolvedUserInput::text(text);
     let now = chrono::Utc::now();
     if recording_turn {
         let started = EventMsg::TurnStarted(TurnStartedEvent {
@@ -67,7 +61,7 @@ pub(super) async fn record(
             .record_started_turn(&turn.sub_id, /*attribution*/ None)
             .await;
     }
-    let item = session.response_item_from_user_input(model_content);
+    let item = session.response_item_from_user_input(&model_content);
     session
         .record_conversation_items(&turn, turn.model_info(), &[item])
         .await;
@@ -78,7 +72,7 @@ pub(super) async fn record(
         content_token_count: None,
         thread_id: session.thread_id,
         turn_id: turn.sub_id.clone(),
-        item: TurnItem::UserMessage(UserMessageItem::new(&content)),
+        item: TurnItem::UserMessage(UserMessageItem::new(&[input.to_user_input()])),
         started_at_ms: Some(now.timestamp_millis()),
         completed_at_ms: now.timestamp_millis(),
     });

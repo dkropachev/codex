@@ -141,6 +141,7 @@ pub(crate) fn model_router_failure_scope(err: &CodexErr) -> Option<ModelRouterFa
         | CodexErrorDetails::InvalidPrompt { .. }
         | CodexErrorDetails::GatewayLoginRequired(_)
         | CodexErrorDetails::RefreshTokenFailed(_)
+        | CodexErrorDetails::UsageAccountingFailed(_)
         | CodexErrorDetails::UnsupportedOperation(_)
         | CodexErrorDetails::Sandbox(_)
         | CodexErrorDetails::LandlockSandboxExecutableNotProvided

@@ -32,6 +32,7 @@ async fn compaction_persists_resume_metadata_and_companion_records() {
 
     session.multi_agent_version = std::sync::OnceLock::from(MultiAgentVersion::V2);
     let expected = CompactionResumeMetadata {
+        observation_clock_floor_ms: None,
         next_item_ordinal: None,
         rejected_audio_file_ids: Default::default(),
 

@@ -1,6 +1,6 @@
 ---
 source: core/tests/suite/scenarios.rs
-assertion_line: 2349
+assertion_line: 2416
 expression: "context_snapshot::format_request_history_snapshot(description,\n&mock.requests(),\n&ContextSnapshotOptions::default().include_request_settings(),)"
 ---
 Scenario: Native tools and native usage guidance are unavailable.
@@ -17,8 +17,8 @@ Settings:
   text: {"verbosity":"low"}
   tool_choice: "auto"
 -- request 1 (turn) --
-00:additional_tools/developer (2; hash=7cd826689b206ef8):
-        - namespace/functions; hash=7d3d72aca93bf1f6
+00:additional_tools/developer (2; hash=ad823948308ab0bd):
+        - namespace/functions; hash=ce8c7f61faec6d3b
           - custom/exec
           - function/wait
           - function/request_user_input

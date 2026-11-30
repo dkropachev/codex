@@ -7,7 +7,7 @@ use codex_protocol::protocol::EventMsg;
 use codex_protocol::protocol::ReviewRequest;
 use codex_protocol::protocol::ReviewTarget;
 use codex_protocol::protocol::TurnCompleteEvent;
-use codex_protocol::user_input::UserInput;
+use codex_user_input::ResolvedUserInput;
 
 use crate::context::PullRequestContext;
 use crate::session::TurnInput;
@@ -114,10 +114,7 @@ pub(super) async fn review(sess: &Arc<Session>, sub_id: String, review_request: 
     sess.spawn_task(
         turn_context,
         vec![TurnInput::UserInput {
-            content: vec![UserInput::Text {
-                text: resolved.prompt,
-                text_elements: Vec::new(),
-            }],
+            content: vec![ResolvedUserInput::text(resolved.prompt)],
             client_id: None,
             metadata: Default::default(),
         }],

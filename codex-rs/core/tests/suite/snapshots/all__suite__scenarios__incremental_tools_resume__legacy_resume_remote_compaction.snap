@@ -1,5 +1,6 @@
 ---
 source: core/tests/suite/scenarios_incremental_tools_resume.rs
+assertion_line: 233
 expression: "context_snapshot::format_request_history_snapshot(\"A resumed legacy window retains its generated prefix; rebuilding the next window emits no incremental notice. A later update appends one developer notice, changed definitions, then the removal notice. Unchanged turns and another restart preserve that pair without duplication.\",\n&requests,\n&ContextSnapshotOptions::default().rewrite_known_segments().include_request_settings(),)"
 ---
 Scenario: A resumed legacy window retains its generated prefix; rebuilding the next window emits no incremental notice. A later update appends one developer notice, changed definitions, then the removal notice. Unchanged turns and another restart preserve that pair without duplication.
@@ -16,8 +17,8 @@ Settings:
   text: {"verbosity":"low"}
   tool_choice: "auto"
 -- request 1 (turn) --
-00:additional_tools/developer (2; hash=6cdae2c418e197e7):
-        - namespace/functions; hash=f881f6980b349c59
+00:additional_tools/developer (2; hash=f25f661067ff2b4f):
+        - namespace/functions; hash=1d6976449fb1dc11
           - custom/exec
           - function/wait
           - function/exec_command
@@ -49,8 +50,8 @@ Settings:
 ## Window 2 (after request 3: input diverged at item 02)
 Settings: same as window 1
 -- request 4 (turn) --
-00:additional_tools/developer (2; hash=6cdae2c418e197e7):
-        - namespace/functions; hash=f881f6980b349c59
+00:additional_tools/developer (2; hash=f25f661067ff2b4f):
+        - namespace/functions; hash=1d6976449fb1dc11
           - custom/exec
           - function/wait
           - function/exec_command

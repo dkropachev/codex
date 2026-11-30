@@ -6,6 +6,47 @@ use std::sync::OnceLock;
 
 const SWITCH_PREFIX: &str = "<model_switch>\nThe user was previously using a different model. Please continue the conversation according to the following instructions:\n\n";
 
+/// Reassemble one complete scoped permission item before snapshot path normalization.
+pub(crate) fn scoped_permissions(items: &[Value]) -> Option<(usize, String)> {
+    const PREFIX: &str = "<permissions instructions>Scoped permission instructions, part ";
+    let first = items.first()?["content"][0]["text"]
+        .as_str()?
+        .strip_prefix(PREFIX)?;
+    let (ordinal, _) = first.split_once(". Join these ")?;
+    let (_, total) = ordinal.split_once('/')?;
+    let total = total.parse::<usize>().ok()?;
+    if total == 0 || total > items.len() {
+        return None;
+    }
+    let mut restored = String::new();
+    for (index, item) in items.iter().take(total).enumerate() {
+        let content = item["content"].as_array()?;
+        if item["type"] != "message"
+            || item["role"] != "developer"
+            || content.len() != 1
+            || content[0]["type"] != "input_text"
+        {
+            return None;
+        }
+        let frame = content[0]["text"]
+            .as_str()?
+            .strip_prefix(PREFIX)?
+            .strip_suffix("</permissions instructions>")?;
+        let (ordinal, framing) = frame.split_once(". Join these ")?;
+        let (part, count) = ordinal.split_once('/')?;
+        if part.parse::<usize>().ok()? != index + 1 || count.parse::<usize>().ok()? != total {
+            return None;
+        }
+        let (_, framing) = framing.split_once("\nPayload (")?;
+        let (bytes, payload) = framing.split_once(" UTF-8 bytes):\n")?;
+        if bytes.parse::<usize>().ok()? != payload.len() {
+            return None;
+        }
+        restored.push_str(payload);
+    }
+    Some((total, restored))
+}
+
 pub(crate) fn prefix(items: &[Value]) -> (usize, String) {
     let start = usize::from(
         items

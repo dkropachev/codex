@@ -48,6 +48,7 @@ mod logs;
 mod logs_maintenance;
 mod memories;
 mod memory_versions;
+pub(crate) mod model_ids;
 mod model_router;
 mod projects;
 mod queued_items;

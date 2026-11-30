@@ -16,8 +16,8 @@ Settings:
   stream: true
   tool_choice: "auto"
 -- request 1 (turn) --
-00:additional_tools/developer (2; hash=17f6740a72bc051b):
-        - namespace/functions; hash=2a80d93fffe33884
+00:additional_tools/developer (2; hash=bfcd400f8137cd94):
+        - namespace/functions; hash=636d3d1bca8b2093
           - function/exec_command
           - function/write_stdin
           - function/request_user_input
@@ -64,8 +64,8 @@ Settings:
 Settings: relative to window 1
   model: "catalog-approval-headings-b"
 -- request 2 (turn) --
-00:additional_tools/developer (2; hash=17f6740a72bc051b):
-        - namespace/functions; hash=2a80d93fffe33884
+00:additional_tools/developer (2; hash=bfcd400f8137cd94):
+        - namespace/functions; hash=636d3d1bca8b2093
           - function/exec_command
           - function/write_stdin
           - function/request_user_input

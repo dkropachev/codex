@@ -207,6 +207,7 @@ async fn new_session_event_confirms_before_discarding_deferred_plan() -> Result<
     .await?;
     while events.try_recv().is_ok() {}
     let mut tui = crate::tui::test_support::make_test_tui()?;
+    tui.pause_events();
 
     app.handle_event(
         &mut tui,

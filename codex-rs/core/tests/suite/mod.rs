@@ -71,6 +71,8 @@ mod base_instructions;
 mod bedrock_multi_agent;
 #[path = "bedrock_service_tier_tests.rs"]
 mod bedrock_service_tier;
+#[path = "bounded_permissions_tests.rs"]
+mod bounded_permissions;
 mod catalog_permission_messages;
 mod cli_stream;
 mod client;
@@ -111,6 +113,8 @@ mod guardian_checkpoint_migration;
 #[path = "incremental_tool_item_budget_tests.rs"]
 mod incremental_tool_item_budget;
 mod reasoning_replay_metrics;
+#[path = "retained_audio_tests.rs"]
+mod retained_audio;
 // Uses the same command-approval harness as guardian_review below.
 mod builtin_model_catalog;
 mod canonical_plugin_connectors;

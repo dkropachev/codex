@@ -1,6 +1,6 @@
 ---
 source: core/tests/suite/scenarios_frozen_cloud_skills.rs
-assertion_line: 144
+assertion_line: 149
 expression: "context_snapshot::format_context_snapshot(\"A cloud parent lists and reads a frozen skill alongside a named executor after the snapshot file has been removed.\",\n&bodies.iter().map(SnapshotEntry::body).collect::<Vec<_>>(),\n&ContextSnapshotOptions::default().include_request_settings(),)"
 ---
 Scenario: A cloud parent lists and reads a frozen skill alongside a named executor after the snapshot file has been removed.
@@ -17,15 +17,15 @@ Settings:
   text: {"verbosity":"low"}
   tool_choice: "auto"
 -- request 1 (request) --
-00:additional_tools/developer (3; hash=4bec137f7e93578e):
-        - namespace/functions; hash=ce5bd2ff9eeee123
+00:additional_tools/developer (3; hash=9cb66634e287a23c):
+        - namespace/functions; hash=3ff0b49c17fe86d0
           - custom/exec
           - function/wait
           - function/request_user_input
           - function/request_user_input_async
         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
           - function/sleep
-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=e09d95a9e8f2f018
+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=18d852645a049031
           - function/followup_task
           - function/interrupt_agent
           - function/list_agents

@@ -43,7 +43,7 @@ impl<'a> OwnedStartupLayout<'a> {
 
     fn header_lines(&self, width: u16) -> Vec<HyperlinkLine> {
         match self.pump.session_action {
-            StartupDraftSessionAction::New | StartupDraftSessionAction::NewFromCommandCenter => {
+            StartupDraftSessionAction::New | StartupDraftSessionAction::NewWhileRunning => {
                 self.pump.header.compact_hyperlink_lines(width)
             }
             StartupDraftSessionAction::Resume | StartupDraftSessionAction::Fork => {
@@ -75,7 +75,7 @@ impl Renderable for OwnedStartupLayout<'_> {
         };
         paragraph.render(header, buf);
         let message = match self.pump.session_action {
-            StartupDraftSessionAction::New | StartupDraftSessionAction::NewFromCommandCenter => {
+            StartupDraftSessionAction::New | StartupDraftSessionAction::NewWhileRunning => {
                 let composer = (!self.pump.submission_pending)
                     .then(|| self.pump.bottom_pane.empty_state_composer())
                     .flatten();

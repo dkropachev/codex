@@ -383,6 +383,47 @@ fn portable_tool_schema_normalizes_embedded_code_mode_shell_guidance() {
 }
 
 #[test]
+fn portable_tool_schema_normalizes_only_the_exact_powershell_login_description() {
+    let plain = "Request login-shell startup. Omit to inherit.";
+    let powershell = "Login-shell startup. In PowerShell, false skips profiles. Keep them enabled for profile-defined commands, even unattended. Omit to inherit.";
+    let tool = |description: &str| {
+        json!({
+            "name": "exec_command",
+            "parameters": {"properties": {"login": {"description": description}}}
+        })
+    };
+    assert_eq!(
+        portable_tool_schema(&tool(plain)),
+        portable_tool_schema(&tool(powershell))
+    );
+    assert_ne!(
+        portable_tool_schema(&tool(plain)),
+        portable_tool_schema(&tool("Different advice"))
+    );
+    let embedded = |description: &str| {
+        json!({
+            "name": "exec",
+            "description": format!("  // {description}\n  login?: boolean;")
+        })
+    };
+    assert_eq!(
+        portable_tool_schema(&embedded(plain)),
+        portable_tool_schema(&embedded(powershell))
+    );
+    let direct = |description: &str| {
+        json!({
+            "name": "exec_command",
+            "description": format!("  // {description}\n  login?: boolean;"),
+            "parameters": {"properties": {"login": {"description": description}}}
+        })
+    };
+    assert_eq!(
+        portable_tool_schema(&direct(plain)),
+        portable_tool_schema(&direct(powershell))
+    );
+}
+
+#[test]
 fn one_renderer_handles_text_image_and_function_calls() {
     let items = vec![
         json!({ "type": "message", "role": "developer", "content": [{ "type": "input_text", "text": "<skills_instructions>\nbody\n</skills_instructions>" }] }),
@@ -779,6 +820,33 @@ fn rewritten_segments_share_one_tag_format_and_keep_compaction_data() {
     assert!(full.contains("Project rules"));
     assert!(full.contains("Another language model started to solve this problem."));
     assert!(full.contains("Generated summary"));
+}
+
+#[test]
+fn permission_continuations_normalize_paths_before_display() {
+    let render = |cwd: &str, cut: usize| {
+        let text = format!(
+            "<permissions instructions>\n The writable root is `{cwd}`.\n</permissions instructions>"
+        );
+        let mut items = [&text[..cut], &text[cut..]].into_iter().enumerate().map(|(index, payload)| {
+            let part = index + 1;
+            let bytes = payload.len();
+            message("developer", &format!("<permissions instructions>Scoped permission instructions, part {part:020}/00000000000000000002. Join these 00000000000000000002 consecutive payloads without separators to recover the complete instruction.\nPayload ({bytes:020} UTF-8 bytes):\n{payload}</permissions instructions>"))
+        }).collect::<Vec<_>>();
+        items.push(tagged_message(
+            "user",
+            "environment_context",
+            &format!("<cwd>{cwd}</cwd>"),
+        ));
+        captured(&json!({"input": items}))
+    };
+    assert_eq!(
+        render("/tmp/random-one", /*cut*/ 70),
+        render(
+            r"C:\Users\runner\AppData\Local\Temp\random-two",
+            /*cut*/ 80
+        ),
+    );
 }
 
 #[test]

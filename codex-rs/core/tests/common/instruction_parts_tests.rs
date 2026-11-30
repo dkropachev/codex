@@ -2,6 +2,28 @@ use super::*;
 use pretty_assertions::assert_eq;
 use serde_json::json;
 
+#[test]
+fn scoped_permission_parts_require_complete_ordered_utf8_payloads() {
+    let item = |index: usize, payload: &str| {
+        let bytes = payload.len();
+        json!({"type": "message", "role": "developer", "content": [{"type": "input_text", "text": format!("<permissions instructions>Scoped permission instructions, part {index:020}/00000000000000000002. Join these 00000000000000000002 consecutive payloads without separators to recover the complete instruction.\nPayload ({bytes:020} UTF-8 bytes):\n{payload}</permissions instructions>")}]})
+    };
+    let first = item(/*index*/ 1, "<permissions instructions>é");
+    let second = item(/*index*/ 2, "🦀</permissions instructions>");
+    assert_eq!(
+        scoped_permissions(&[first.clone(), second.clone()]),
+        Some((
+            2,
+            "<permissions instructions>é🦀</permissions instructions>".into()
+        )),
+    );
+    assert_eq!(scoped_permissions(&[first.clone()]), None);
+    assert_eq!(scoped_permissions(&[second.clone(), first.clone()]), None);
+    let mut invalid = second;
+    invalid["content"][0]["text"] = json!("truncated");
+    assert_eq!(scoped_permissions(&[first, invalid]), None);
+}
+
 fn part(ordinal: usize, payload: &str) -> Value {
     json!({"type": "message", "role": "developer", "content": [{"type": "input_text", "text": format!("Base instructions, part {ordinal}. Concatenate consecutive payloads without separators to obtain the complete instructions.\nPayload ({} UTF-8 bytes):\n{payload}", payload.len())}]})
 }
