@@ -14,6 +14,7 @@ use crate::SandboxCommand;
 use crate::SandboxDirectSpawnRuntime;
 use crate::SandboxDirectSpawnTransformRequest;
 use crate::SandboxExecRequest;
+use crate::SandboxExecutables;
 use crate::SandboxManager;
 use crate::SandboxSelection;
 use crate::SandboxTransformRequest;
@@ -56,11 +57,10 @@ fn conversion_preserves_argv_cwd_and_only_inheritable_environment() {
                         additional_permissions: None,
                     },
                     permissions: &permissions,
-                    runtime_readable_paths: Some(&[]),
                     selection: SandboxSelection::Explicit(SandboxType::None),
                     network: crate::SandboxNetwork::default(),
                     sandbox_policy_cwd: &cwd_uri,
-                    sandbox_exe: None,
+                    executables: SandboxExecutables::Launcher(None),
                     use_legacy_landlock: false,
                     windows_sandbox_level: WindowsSandboxLevel::Disabled,
                 },
@@ -222,11 +222,10 @@ fn public_atomic_preparation_wraps_windows_restricted_command() {
                 additional_permissions: None,
             },
             permissions: &permissions,
-            runtime_readable_paths: Some(&[]),
             selection: SandboxSelection::Explicit(SandboxType::WindowsRestrictedToken),
             network: crate::SandboxNetwork::default(),
             sandbox_policy_cwd: &cwd_uri,
-            sandbox_exe: None,
+            executables: SandboxExecutables::Launcher(None),
             use_legacy_landlock: false,
             windows_sandbox_level: WindowsSandboxLevel::RestrictedToken,
         },

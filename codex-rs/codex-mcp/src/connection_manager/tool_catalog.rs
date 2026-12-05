@@ -119,6 +119,7 @@ impl McpConnectionSet {
         }
     }
 
+    #[instrument(name = "mcp.binding.catalog_revision_wait", skip_all)]
     pub(crate) async fn stable_catalog_revisions(
         &self,
         required_servers: &[McpServerKey],
@@ -778,6 +779,7 @@ impl McpConnectionSet {
     }
 
     /// Publishes the exact client catalog and returns both raw inventories.
+    #[instrument(name = "mcp.apps.catalog_refresh", skip_all)]
     async fn refresh_codex_apps_tool_catalog<G>(
         &self,
         validate: impl FnOnce() -> Option<G>,

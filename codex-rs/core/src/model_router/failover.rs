@@ -116,6 +116,7 @@ pub(crate) fn model_router_failure_scope(err: &CodexErr) -> Option<ModelRouterFa
         | CodexErrorDetails::FlexUnavailable
         | CodexErrorDetails::ServerOverloaded => Some(ModelRouterFailureScope::Model),
         CodexErrorDetails::UsageLimitReached(_)
+        | CodexErrorDetails::APISpendLimitExceeded(_)
         | CodexErrorDetails::UsageNotIncluded
         | CodexErrorDetails::QuotaExceeded => Some(ModelRouterFailureScope::Account),
         CodexErrorDetails::UnexpectedStatus(_)
@@ -144,7 +145,7 @@ pub(crate) fn model_router_failure_scope(err: &CodexErr) -> Option<ModelRouterFa
         | CodexErrorDetails::UsageAccountingFailed(_)
         | CodexErrorDetails::UnsupportedOperation(_)
         | CodexErrorDetails::Sandbox(_)
-        | CodexErrorDetails::LandlockSandboxExecutableNotProvided
+        | CodexErrorDetails::LinuxSandboxExecutableNotProvided
         | CodexErrorDetails::ThreadNotFound(_)
         | CodexErrorDetails::SessionBudgetExceeded
         | CodexErrorDetails::AgentLimitReached { .. }
@@ -264,6 +265,17 @@ mod tests {
     use crate::config;
     use crate::model_router::ModelRouterSource;
     use crate::model_router::apply_model_router_with_exclusions;
+
+    #[test_case::test_case(codex_protocol::error::SpendLimitScope::ApiKey; "key")]
+    #[test_case::test_case(codex_protocol::error::SpendLimitScope::Project; "project")]
+    #[test_case::test_case(codex_protocol::error::SpendLimitScope::Organization; "organization")]
+    fn spend_limits_exclude_the_account(scope: codex_protocol::error::SpendLimitScope) {
+        let error = CodexErrorDetails::APISpendLimitExceeded(scope).into();
+        assert_eq!(
+            model_router_failure_scope(&error),
+            Some(ModelRouterFailureScope::Account)
+        );
+    }
 
     #[test_case::test_case(CodexErr::ContextWindowExceeded; "model error")]
     #[test_case::test_case(CodexErrorDetails::ModelNotFound {

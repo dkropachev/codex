@@ -66,8 +66,6 @@ impl ChatWidget {
     }
 
     pub(crate) fn workflow_invocation_cwd(&self) -> PathBuf {
-        self.current_cwd
-            .clone()
-            .unwrap_or_else(|| self.config.cwd.to_path_buf())
+        self.session_cwd().to_path_buf()
     }
 }

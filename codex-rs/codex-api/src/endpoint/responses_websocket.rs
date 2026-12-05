@@ -40,6 +40,7 @@ use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::Data;
 use tracing::error;
 use tracing::info;
+use tracing::instrument::WithSubscriber;
 use tungstenite::extensions::ExtensionsConfig;
 use tungstenite::extensions::compression::deflate::DeflateConfig;
 use tungstenite::protocol::WebSocketConfig;
@@ -53,9 +54,14 @@ struct WsStream {
     pump_task: tokio::task::JoinHandle<()>,
 }
 
+struct WsRequestText {
+    text: Utf8Bytes,
+    private: bool,
+}
+
 enum WsCommand {
     Send {
-        message: Message,
+        request: WsRequestText,
         tx_result: oneshot::Sender<Result<(), WsError>>,
     },
 }
@@ -105,8 +111,14 @@ impl WsStream {
                             break;
                         };
                         match command {
-                            WsCommand::Send { message, tx_result } => {
-                                let result = send_message(&mut inner, message).await;
+                            WsCommand::Send { request, tx_result } => {
+                                let send = send_message(&mut inner, Message::Text(request.text));
+                                // Tungstenite traces frame payloads from inside this future.
+                                let result = if request.private {
+                                    send.with_subscriber(tracing::Dispatch::none()).await
+                                } else {
+                                    send.await
+                                };
                                 let should_break = result.is_err();
                                 let _ = tx_result.send(result);
                                 if should_break {
@@ -174,8 +186,8 @@ impl WsStream {
         Err(WsError::ConnectionClosed)
     }
 
-    async fn send(&mut self, message: Message) -> Result<(), WsError> {
-        self.request(|tx_result| WsCommand::Send { message, tx_result })
+    async fn send(&mut self, request: WsRequestText) -> Result<(), WsError> {
+        self.request(|tx_result| WsCommand::Send { request, tx_result })
             .await
     }
 
