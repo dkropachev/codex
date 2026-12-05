@@ -121,7 +121,7 @@ async fn background_api_key_timeouts_bound_unanswered_feature_requests() {
                 "send_message_to_thread",
                 "continue".into(),
                 /*model*/ None,
-                /*sandbox_policy*/ None,
+                TurnStartParams::default(),
                 /*cyber_access_program*/ None,
             )
             .await

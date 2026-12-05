@@ -515,7 +515,7 @@ impl ChatWidget {
         let turn_cwd = if config_mode_turn {
             self.config.codex_home.as_path().to_path_buf()
         } else {
-            self.config.cwd.to_path_buf()
+            self.session_cwd().to_path_buf()
         };
         let active_permission_profile = self.config.permissions.active_permission_profile();
         let handoff_submission_items = self.handoff_tracks_submission().then(|| items.clone());

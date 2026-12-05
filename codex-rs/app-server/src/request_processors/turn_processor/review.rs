@@ -162,9 +162,17 @@ impl TurnRequestProcessor {
             .await
         {
             Ok(stored_thread) => {
-                let (thread, _) =
-                    thread_from_stored_thread(stored_thread, fallback_provider, &self.config.cwd);
-                Some(thread)
+                match thread_from_stored_thread(stored_thread, fallback_provider, &self.config.cwd)
+                {
+                    Ok((thread, _)) => Some(thread),
+                    Err(err) => {
+                        tracing::warn!(
+                            "failed to build summary for review thread {thread_id}: {}",
+                            err.message
+                        );
+                        None
+                    }
+                }
             }
             Err(err) => {
                 tracing::warn!("failed to load summary for review thread {thread_id}: {err}");

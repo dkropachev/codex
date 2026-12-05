@@ -696,9 +696,14 @@ pub(super) fn selected_command_completion(
 ) -> Option<String> {
     let selected_command_text = format!("/{}", command.command());
     let trimmed_first_line = first_line.trim_start();
-    ((trimmed_first_line == selected_command_text && matches!(command, CommandItem::Workflow(_)))
-        || !trimmed_first_line.starts_with(&selected_command_text))
-    .then(|| format!("{selected_command_text} "))
+    let exact_with_arguments = trimmed_first_line == selected_command_text
+        && match command {
+            CommandItem::Workflow(_) => true,
+            CommandItem::Builtin(cmd) => !super::slash_argument::choices(*cmd).is_empty(),
+            CommandItem::ServiceTier(_) | CommandItem::WorkflowOption(_) => false,
+        };
+    (exact_with_arguments || !trimmed_first_line.starts_with(&selected_command_text))
+        .then(|| format!("{selected_command_text} "))
 }
 
 pub(super) fn prepared_args(prepared_text: &str) -> Option<(&str, usize)> {
@@ -839,6 +844,16 @@ mod tests {
             selected_command_completion("/code-review ", &workflow),
             None
         );
+    }
+
+    #[test]
+    fn exact_builtin_with_finite_arguments_adds_argument_boundary() {
+        let raw = CommandItem::Builtin(SlashCommand::Raw);
+        assert_eq!(
+            selected_command_completion("/raw", &raw),
+            Some("/raw ".to_string())
+        );
+        assert_eq!(selected_command_completion("/raw ", &raw), None);
     }
 
     #[test]

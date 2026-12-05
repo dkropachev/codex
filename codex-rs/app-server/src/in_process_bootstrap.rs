@@ -126,7 +126,9 @@ pub(super) async fn configure(
     )
     .await
     .map_err(IoError::other)?;
-    config_manager.update_managed_config_loader(bootstrap_auth_manager, &bootstrap_config);
+    config_manager
+        .update_managed_config_loader(bootstrap_auth_manager, &bootstrap_config)
+        .await;
     let policy_config = config_manager
         .load_startup_config(Some(config.cwd.to_path_buf()))
         .await?
@@ -173,7 +175,9 @@ pub(super) async fn configure(
     } else {
         policy_auth_manager.clone()
     };
-    config_manager.update_managed_config_loader(policy_auth_manager, config);
+    config_manager
+        .update_managed_config_loader(policy_auth_manager, config)
+        .await;
     codex_login::default_client::set_default_client_residency_requirement(
         config.enforce_residency.value(),
     );

@@ -16,6 +16,7 @@ pub(crate) struct RegisteredTool {
     pub(crate) runtime: Arc<dyn CoreToolRuntime>,
     pub(crate) exposure: ToolExposure,
     pub(crate) native_review: NativeReview,
+    pub(in crate::tools) is_trusted: bool,
     /// Per-step description override; never written back to a shared runtime.
     pub(crate) model_spec: Option<Arc<ToolSpec>>,
 }
@@ -82,6 +83,7 @@ impl ToolRegistry {
             runtime,
             exposure,
             native_review: NativeReview::Disabled,
+            is_trusted: false,
             model_spec,
         }
     }

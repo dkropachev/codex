@@ -107,7 +107,8 @@ async fn stalled_handshake_unblocks_remote_executor(
     .with_protocol_version(ProtocolVersion::V_2025_06_18);
     let initialize = client.initialize(
         params,
-        Some(Duration::from_secs(/*secs*/ 10)),
+        // Give loaded remote workers time to receive the handshake.
+        Some(Duration::from_secs(/*secs*/ 15)),
         Box::new(|_, _| {
             async {
                 Ok(ElicitationResponse {

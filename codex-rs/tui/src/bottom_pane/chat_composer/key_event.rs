@@ -8,6 +8,7 @@ use crossterm::event::KeyEventKind;
 impl ChatComposer {
     /// Handle a key event coming from the main UI.
     pub fn handle_key_event(&mut self, key_event: KeyEvent) -> (InputResult, bool) {
+        self.set_restricted_input_mode(/*mode*/ None);
         if !self.draft.input_enabled {
             return (InputResult::None, false);
         }
@@ -82,6 +83,7 @@ impl ChatComposer {
                 key_event,
                 super::slash_input::SlashPopupInputMode::Normal,
             ),
+            ActivePopup::Argument(_) => self.handle_slash_argument_key(key_event),
             ActivePopup::File(_) => self.handle_key_event_with_file_popup(key_event),
             ActivePopup::Skill(_) => self.handle_key_event_with_skill_popup(key_event),
             ActivePopup::MentionV2(_) => self.handle_key_event_with_mentions_v2_popup(key_event),

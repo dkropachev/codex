@@ -117,6 +117,7 @@ impl ClientToolCatalog {
     }
 
     /// Captures tools and their client-local revision together, without retaining them in the client.
+    #[tracing::instrument(name = "mcp.catalog.read_snapshot", skip_all)]
     async fn read_current(&self) -> (RwLockReadGuard<'_, CatalogState>, ToolCatalogSnapshot) {
         loop {
             {
@@ -238,6 +239,7 @@ impl ClientToolCatalog {
         clippy::await_holding_invalid_type,
         reason = "refreshes must remain serialized through fetching and catalog publication"
     )]
+    #[tracing::instrument(name = "mcp.catalog.refresh", skip_all)]
     pub(crate) async fn refresh<C, R, Fut, G>(
         &self,
         fetch: impl FnOnce() -> Fut,
@@ -254,6 +256,7 @@ impl ClientToolCatalog {
         let Some(_validity) = validate() else {
             return Ok(None);
         };
+        let _publication = tracing::info_span!("mcp.catalog.publish").entered();
         let result = publish(&tools, meta.clone(), context);
         match &mut current.source {
             CatalogSource::Local {

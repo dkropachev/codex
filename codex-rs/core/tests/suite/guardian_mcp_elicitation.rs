@@ -1059,6 +1059,11 @@ async fn yielded_code_mode_elicitation_keeps_live_invocation_metadata() -> Resul
                 .features
                 .enable(codex_features::Feature::CodeMode)
                 .unwrap();
+            // This fixture waits for live startup after restarting a cached server.
+            config
+                .features
+                .disable(Feature::McpLazyStdioStartup)
+                .unwrap();
             config.permissions.approval_policy = Constrained::allow_any(AskForApproval::OnRequest);
             config.approvals_reviewer = ApprovalsReviewer::User;
             config.mcp_servers.set(mcp_servers).unwrap();

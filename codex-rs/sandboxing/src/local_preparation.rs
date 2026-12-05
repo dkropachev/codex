@@ -12,6 +12,7 @@ use crate::LocalSandboxLaunchPolicy;
 use crate::LocalSandboxSelection;
 use crate::SandboxDirectSpawnRuntime;
 use crate::SandboxDirectSpawnTransformRequest;
+use crate::SandboxExecutables;
 use crate::SandboxManager;
 use crate::SandboxTransformError;
 use crate::SandboxTransformRequest;
@@ -172,12 +173,13 @@ pub fn prepare_local_sandbox_command(
                     workspace_roots: None,
                     permissions: &permissions,
                     selection: crate::SandboxSelection::Explicit(sandbox),
-                    runtime_readable_paths: Some(&[]),
                     network: crate::SandboxNetwork::default(),
                     sandbox_policy_cwd: &sandbox_policy_cwd,
-                    sandbox_exe: runtime
-                        .linux_sandbox_executable
-                        .map(AbsolutePathBuf::as_path),
+                    executables: SandboxExecutables::Launcher(
+                        runtime
+                            .linux_sandbox_executable
+                            .map(AbsolutePathBuf::as_path),
+                    ),
                     use_legacy_landlock: runtime.use_legacy_landlock,
                     windows_sandbox_level: runtime.windows_sandbox_level,
                 },

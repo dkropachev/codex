@@ -7,6 +7,7 @@ use crate::common::ResponseInterrupt;
 use crate::common::ResponseStream;
 use crate::common::SafetyBufferingTreatment;
 use crate::common::WS_REQUEST_HEADER_TRACEPARENT_CLIENT_METADATA_KEY;
+use crate::common::with_tool_results;
 use crate::rate_limits::parse_rate_limit_event;
 use crate::safety_buffering::treatment_from_headers;
 use crate::sse::ResponsesStreamEvent;
@@ -30,7 +31,7 @@ impl ResponsesWebsocketConnection {
             .await
     }
 
-    /// Gives the observer a shared copy of the exact JSON before transport dispatch.
+    /// Gives the observer the serialized request before private tool results are attached.
     #[instrument(
         name = "responses_websocket.stream_request",
         target = "codex_api::endpoint::responses_websocket",
@@ -80,6 +81,11 @@ impl ResponsesWebsocketConnection {
         };
         let request_text = Utf8Bytes::from(serialize_websocket_request(&request)?);
         on_encoded(request_text.as_ref());
+        let enriched = with_tool_results(request_text.as_str(), &ws_request.tool_results);
+        let request_text = WsRequestText {
+            private: enriched.is_some(),
+            text: enriched.map(Utf8Bytes::from).unwrap_or(request_text),
+        };
 
         let current_span = Span::current();
         tokio::spawn(
@@ -214,7 +220,7 @@ struct InterruptAcknowledgement {
 async fn run_websocket_response_stream(
     ws_stream: &mut WsStream,
     tx_event: mpsc::Sender<std::result::Result<ResponseEvent, ApiError>>,
-    request_text: Utf8Bytes,
+    request_text: WsRequestText,
     idle_timeout: Duration,
     telemetry: Option<Arc<dyn WebsocketTelemetry>>,
     turn_state: Option<&OnceLock<String>>,
@@ -257,11 +263,14 @@ async fn run_websocket_response_stream(
                 interruption = Some(request);
                 send_websocket_request(
                     ws_stream,
-                    serde_json::json!({
-                        "type": "response.interrupt",
-                        "response_id": response_id,
-                        "mode": "discard_partial_items",
-                    }).to_string().into(),
+                    WsRequestText {
+                        text: serde_json::json!({
+                            "type": "response.interrupt",
+                            "response_id": response_id,
+                            "mode": "discard_partial_items",
+                        }).to_string().into(),
+                        private: false,
+                    },
                     idle_timeout,
                     /*telemetry*/ None,
                     timing_log_context.connection_reused,
@@ -465,19 +474,19 @@ fn safety_buffering_for_event(
 
 async fn send_websocket_request(
     ws_stream: &mut WsStream,
-    request_text: Utf8Bytes,
+    request_text: WsRequestText,
     idle_timeout: Duration,
     telemetry: Option<&Arc<dyn WebsocketTelemetry>>,
     connection_reused: bool,
 ) -> Result<(), ApiError> {
     if ws_stream
         .max_message_bytes
-        .is_some_and(|limit| request_text.len() > limit)
+        .is_some_and(|limit| request_text.text.len() > limit)
     {
         return Err(ApiError::WebsocketMessageTooLarge);
     }
     let request_start = Instant::now();
-    let result = tokio::time::timeout(idle_timeout, ws_stream.send(Message::Text(request_text)))
+    let result = tokio::time::timeout(idle_timeout, ws_stream.send(request_text))
         .await
         .map_err(|_| ApiError::Stream("idle timeout sending websocket request".into()))
         .and_then(|result| result.map_err(map_ws_stream_error));

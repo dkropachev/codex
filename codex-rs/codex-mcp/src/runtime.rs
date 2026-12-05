@@ -596,6 +596,7 @@ impl McpRuntime {
         Self::binding_from_published_runtime(current, &required_servers, required_plugins).await
     }
 
+    #[tracing::instrument(name = "mcp.binding.capture", skip_all, fields(cache_hit))]
     async fn binding_from_published_runtime(
         current: Arc<PublishedMcpRuntime>,
         required_servers: &[McpServerKey],
@@ -616,20 +617,21 @@ impl McpRuntime {
                     && &cached.catalog_revisions == catalog_revisions
                     && let Some(binding) = cached.binding.upgrade()
                 {
+                    tracing::Span::current().record("cache_hit", true);
                     return Some(binding);
                 }
             }
 
+            tracing::Span::current().record("cache_hit", false);
+            // Keep the instrumented catalog fan-out out of callers' future layouts.
             let binding = Arc::new(
-                current
-                    .connections
-                    .capture_binding_with_metadata(
-                        Arc::clone(&config),
-                        current.plugins_available,
-                        required_servers,
-                        required_plugins,
-                    )
-                    .await,
+                Box::pin(current.connections.capture_binding_with_metadata(
+                    Arc::clone(&config),
+                    current.plugins_available,
+                    required_servers,
+                    required_plugins,
+                ))
+                .await,
             );
             let captured_revisions = current
                 .connections
@@ -1465,6 +1467,7 @@ mod tests {
                 runtime
                     .latest_call_tool_without_attribution(
                         CODEX_APPS_MCP_SERVER_NAME,
+                        /*environment_id*/ None,
                         "search",
                         /*arguments*/ None,
                         /*meta*/ None,
@@ -1477,47 +1480,10 @@ mod tests {
                 /*required_servers*/ &[McpServerKey::unscoped(CODEX_APPS_MCP_SERVER_NAME)],
                 /*required_plugins*/ &HashSet::new(),
             )
-            .await?;
+            .await
+            .context("initial binding")?;
             // Complete the fixture's shared startup future before testing stable reuse.
             connections.list_all_tools().await;
-            let mut config = crate::mcp::tests::test_mcp_config(codex_home.path().to_path_buf());
-            config.server_permissions.insert(
-                crate::McpServerKey::unscoped(CODEX_APPS_MCP_SERVER_NAME),
-                McpServerPermissions::Thread,
-            );
-            let published = Arc::new(PublishedMcpRuntime {
-                connections: Arc::clone(&connections),
-                config: Some(Arc::new(config)),
-                auth: None,
-                auth_token: None,
-                auth_manager: None,
-                auth_owner: None,
-                auth_generation: Arc::new(()),
-                plugins_available: false,
-                ready_selected_capability_roots: Vec::new(),
-                environment_selections: Arc::default(),
-                ready_environments: HashMap::new(),
-                cached_binding: Mutex::new(None),
-            });
-            let runtime = McpRuntime::empty(/*prefix_mcp_tool_names*/ true);
-            runtime.current.store(Arc::clone(&published));
-            runtime
-                .latest_call_tool_without_attribution(
-                    CODEX_APPS_MCP_SERVER_NAME,
-                    /*environment_id*/ None,
-                    "search",
-                    /*arguments*/ None,
-                    /*meta*/ None,
-                )
-                .await?;
-            assert!(published.cached_binding.lock().unwrap().is_none());
-            let before = McpRuntime::binding_from_published_runtime(
-                Arc::clone(&published),
-                /*required_servers*/ &[],
-                /*required_plugins*/ &HashSet::new(),
-            )
-            .await
-            .expect("initial binding");
             let repeated = McpRuntime::binding_from_published_runtime(
                 Arc::clone(&published),
                 /*required_servers*/ &[],
@@ -1540,37 +1506,6 @@ mod tests {
             let call = refreshed
                 .prepare_call(
                     &crate::McpServerKey::unscoped(CODEX_APPS_MCP_SERVER_NAME),
-                    "search",
-                )
-                .expect("refreshed call");
-            let error = call
-                .call_with_preparation(/*requested_timeout*/ None, || async {
-                    Err(anyhow::anyhow!("reached refreshed call preparation"))
-                })
-                .await
-                .expect("initial binding");
-            let repeated = McpRuntime::binding_from_published_runtime(
-                Arc::clone(&published),
-                /*required_servers*/ &[],
-                /*required_plugins*/ &HashSet::new(),
-            )
-            .await
-            .expect("cached initial binding");
-            assert!(Arc::ptr_eq(&before, &repeated));
-
-            connections.refresh_codex_apps_tools_for_discovery().await?;
-
-            let refreshed = McpRuntime::binding_from_published_runtime(
-                Arc::clone(&published),
-                /*required_servers*/ &[],
-                /*required_plugins*/ &HashSet::new(),
-            )
-            .await
-            .expect("refreshed binding");
-            assert!(!Arc::ptr_eq(&before, &refreshed));
-            let call = refreshed
-                .prepare_call(
-                    &McpServerKey::unscoped(CODEX_APPS_MCP_SERVER_NAME),
                     "search",
                 )
                 .expect("refreshed call");
