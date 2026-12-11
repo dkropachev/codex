@@ -11,6 +11,20 @@ import sys
 import time
 
 
+async def complete_cleanup(operation):
+    cleanup = asyncio.create_task(operation)
+    cancelled = False
+    while not cleanup.done():
+        try:
+            await asyncio.shield(cleanup)
+        except asyncio.CancelledError:
+            # Retain ownership until cleanup finishes, even across repeated signals.
+            cancelled = True
+    cleanup.result()
+    if cancelled:
+        raise asyncio.CancelledError
+
+
 class Bridge:
     def __init__(self, command, idle_seconds):
         self.command = command
@@ -83,17 +97,7 @@ class Bridge:
         self.restarting = False
         self.viewer_opened = False
         reader_task, self.reader_task = self.reader_task, None
-        cleanup = asyncio.create_task(self.reap(child, reader_task))
-        cancelled = False
-        while not cleanup.done():
-            try:
-                await asyncio.shield(cleanup)
-            except asyncio.CancelledError:
-                # Signals must not interrupt ownership of the detached process group.
-                cancelled = True
-        cleanup.result()
-        if cancelled:
-            raise asyncio.CancelledError
+        await complete_cleanup(self.reap(child, reader_task))
 
     async def reap(self, child, reader_task):
         if reader_task:
@@ -269,10 +273,13 @@ class Bridge:
                         f"Maestro transport failed ({error}); action outcome may be unknown"
                     )
         finally:
-            input_task.cancel()
-            await asyncio.gather(input_task, return_exceptions=True)
-            transport.close()
-            await self.stop()
+            await complete_cleanup(self.close(input_task, transport))
+
+    async def close(self, input_task, transport):
+        input_task.cancel()
+        await asyncio.gather(input_task, return_exceptions=True)
+        transport.close()
+        await self.stop()
 
 
 async def main():

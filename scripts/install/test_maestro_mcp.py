@@ -7,7 +7,11 @@ from pathlib import Path
 import signal
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
+
+from maestro_mcp import Bridge
 
 
 BRIDGE = Path(__file__).with_name("maestro_mcp.py")
@@ -244,6 +248,53 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("result", await self.call(2, "open_maestro_viewer"))
         await asyncio.sleep(0.45)
         self.assertTrue(process_exists(self.started()[0]))
+
+
+@unittest.skipIf(sys.platform == "win32", "POSIX process groups and pipe transports")
+class FinalizerTests(unittest.IsolatedAsyncioTestCase):
+    async def test_repeated_cancellation_during_input_cleanup_reaps_child(self):
+        bridge = Bridge([sys.executable, "-c", "import sys; sys.stdin.read()"], 60)
+        await bridge.start(reconnect=False)
+        self.addAsyncCleanup(bridge.stop)
+        child = bridge.child
+        client_ready = asyncio.Event()
+        input_cleanup = asyncio.Event()
+        release_input = asyncio.Event()
+        original_read = bridge.read
+
+        async def delayed_read(reader, source, generation):
+            if source != "client":
+                return await original_read(reader, source, generation)
+            client_ready.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                input_cleanup.set()
+                await release_input.wait()
+
+        bridge.read = delayed_read
+        read_fd, write_fd = os.pipe()
+        self.addCleanup(os.close, write_fd)
+        pipe = os.fdopen(read_fd, "rb", buffering=0)
+        self.addCleanup(pipe.close)
+        with patch("sys.stdin", SimpleNamespace(buffer=pipe)):
+            running = asyncio.create_task(bridge.run())
+            try:
+                await asyncio.wait_for(client_ready.wait(), 5)
+                running.cancel()
+                await asyncio.wait_for(input_cleanup.wait(), 5)
+                running.cancel()
+                await asyncio.sleep(0)
+                release_input.set()
+                with self.assertRaises(asyncio.CancelledError):
+                    await asyncio.wait_for(running, 5)
+            finally:
+                release_input.set()
+                if not running.done():
+                    running.cancel()
+                await asyncio.gather(running, return_exceptions=True)
+        self.assertIsNotNone(child.returncode, "shutdown left the backend running")
+        self.assertIsNone(bridge.child)
 
 
 if __name__ == "__main__":

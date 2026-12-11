@@ -80,7 +80,9 @@ def install(codex_home, maestro, idle_seconds, environment):
     working_directory = Path.cwd()
     search_path = environment.get("PATH", os.environ.get("PATH", os.defpath))
     if maestro is None:
-        working_directory = Path(current.get("cwd") or working_directory).expanduser()
+        working_directory = (
+            Path(current.get("cwd") or working_directory).expanduser().resolve()
+        )
         search_path = current.get("env", {}).get("PATH", search_path)
     search_path = os.pathsep.join(
         str(working_directory / entry) for entry in search_path.split(os.pathsep)

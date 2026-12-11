@@ -1,3 +1,4 @@
+from contextlib import chdir
 import json
 import os
 from pathlib import Path
@@ -108,6 +109,22 @@ class InstallTests(unittest.TestCase):
         install(self.home, override, 60, {})
         result = tomllib.loads(self.config.read_text())["mcp_servers"]["maestro"]
         self.assertEqual(result["args"][-2:], [str(self.maestro), "mcp"])
+
+    def test_relative_server_path_is_resolved_once_from_relative_cwd(self):
+        binary = self.maestro.parent / "tools/bin/maestro"
+        binary.parent.mkdir(parents=True)
+        binary.write_bytes(self.maestro.read_bytes())
+        binary.chmod(0o700)
+        self.config.write_text(
+            '[mcp_servers.maestro]\ncommand="maestro"\nargs=["mcp"]\n'
+            'cwd="tools"\n[mcp_servers.maestro.env]\nPATH="bin"\n'
+        )
+        with chdir(self.maestro.parent):
+            install(self.home, None, 60, {})
+        result = tomllib.loads(self.config.read_text())["mcp_servers"]["maestro"]
+        self.assertEqual(result["args"][-2:], [str(binary), "mcp"])
+        self.assertEqual(result["cwd"], "tools")
+        self.assertEqual(result["env"]["PATH"], "bin")
 
     def test_invalid_or_remote_config_is_not_modified(self):
         for original in (
