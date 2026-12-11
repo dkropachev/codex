@@ -25,6 +25,9 @@ self-updated by this fork.
 
 Then simply run `codex` to get started.
 
+For local Maestro UI testing on Linux or macOS, install the optional
+[Maestro MCP idle guard](scripts/install/README.maestro.md) to release idle JVMs.
+
 <details>
 <summary>You can also go to the <a href="https://github.com/dkropachev/codex/releases/latest">latest GitHub Release</a> and download the package for your platform.</summary>
 
