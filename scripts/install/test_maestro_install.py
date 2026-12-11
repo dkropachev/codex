@@ -67,6 +67,14 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(result["mcp_servers"]["other"], {"command": "other"})
         self.assertEqual(result["mcp_servers"]["maestro"]["cwd"], "/work")
 
+    def test_existing_bare_command_is_resolved_from_path(self):
+        self.config.write_text(
+            '[mcp_servers.maestro]\ncommand="maestro"\nargs=["mcp"]\n'
+        )
+        install(self.home, None, 60, {"PATH": str(self.maestro.parent)})
+        result = tomllib.loads(self.config.read_text())["mcp_servers"]["maestro"]
+        self.assertEqual(result["args"][-2:], [str(self.maestro), "mcp"])
+
     def test_invalid_or_remote_config_is_not_modified(self):
         for original in (
             "broken=[",

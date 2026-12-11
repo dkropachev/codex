@@ -87,7 +87,15 @@ def install(codex_home, maestro, idle_seconds, environment):
             or str(Path.home() / ".maestro/bin/maestro"),
             "mcp",
         ]
-    binary = Path(maestro or backend[0]).expanduser().resolve()
+    selected_binary = maestro or backend[0]
+    binary = (
+        Path(
+            shutil.which(selected_binary, path=environment.get("PATH"))
+            or selected_binary
+        )
+        .expanduser()
+        .resolve()
+    )
     if not binary.is_file() or not os.access(binary, os.X_OK):
         raise ValueError(
             "Maestro executable not found; install Maestro or pass --maestro PATH"
