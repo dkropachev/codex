@@ -12,8 +12,9 @@ import unittest
 
 BRIDGE = Path(__file__).with_name("maestro_mcp.py")
 FAKE = r"""
-import json, os, sys, time
+import json, os, signal, sys, time
 ledger = sys.argv[1]
+linger = False
 def record(event):
     with open(ledger, "a") as f:
         f.write(json.dumps({"pid": os.getpid(), **event}) + "\n")
@@ -37,6 +38,12 @@ for line in sys.stdin:
             os._exit(9)
         if name == "slow":
             time.sleep(0.65)
+        if name == "linger":
+            linger = True
+            def terminate(signum, frame):
+                record({"event": "terminated"})
+                sys.exit(0)
+            signal.signal(signal.SIGTERM, terminate)
         if name == "ask":
             emit({"id": "server-ask", "method": "elicitation/create", "params": {}})
             answer = json.loads(sys.stdin.readline())
@@ -48,6 +55,8 @@ for line in sys.stdin:
         result = {}
     emit({"id": m["id"], "result": result})
 record({"event": "eof"})
+if linger:
+    time.sleep(60)
 """
 
 
@@ -63,6 +72,7 @@ def process_exists(pid):
 class LifecycleTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.directory = tempfile.TemporaryDirectory(prefix="maestro-guard-test-")
+        self.addCleanup(self.directory.cleanup)
         root = Path(self.directory.name)
         self.ledger = root / "ledger.jsonl"
         fake = root / "fake.py"
@@ -80,6 +90,7 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
+        self.addAsyncCleanup(self.cleanup_process)
         await self.send(
             {
                 "id": 1,
@@ -94,7 +105,7 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
         await self.receive(1)
         await self.send({"method": "notifications/initialized"})
 
-    async def asyncTearDown(self):
+    async def cleanup_process(self):
         if self.process.returncode is None:
             self.process.stdin.close()
             try:
@@ -106,7 +117,6 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("Traceback", errors)
         for pid in self.started():
             self.assertFalse(process_exists(pid), f"child {pid} leaked")
-        self.directory.cleanup()
 
     def events(self):
         if not self.ledger.exists():
@@ -200,6 +210,22 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
         self.process.send_signal(signal.SIGTERM)
         await asyncio.wait_for(self.process.wait(), 5)
         self.assertEqual(self.process.returncode, 0)
+
+    async def test_signals_during_idle_shutdown_complete_child_cleanup(self):
+        await self.call(2, "linger")
+        for _ in range(100):
+            if any(event["event"] == "eof" for event in self.events()):
+                break
+            await asyncio.sleep(0.02)
+        else:
+            self.fail("idle shutdown did not close child stdin")
+        self.process.send_signal(signal.SIGTERM)
+        await asyncio.sleep(0.05)
+        if self.process.returncode is None:
+            self.process.send_signal(signal.SIGINT)
+        await asyncio.wait_for(self.process.wait(), 5)
+        self.assertEqual(self.process.returncode, 0)
+        self.assertIn("terminated", [event["event"] for event in self.events()])
 
     async def test_keepalive_does_not_keep_idle_jvm_alive(self):
         for request_id in range(2, 8):

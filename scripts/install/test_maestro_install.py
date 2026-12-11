@@ -75,6 +75,40 @@ class InstallTests(unittest.TestCase):
         result = tomllib.loads(self.config.read_text())["mcp_servers"]["maestro"]
         self.assertEqual(result["args"][-2:], [str(self.maestro), "mcp"])
 
+    def test_server_path_takes_precedence_over_installer_path(self):
+        other = self.maestro.parent / "other"
+        other.mkdir()
+        other_maestro = other / "maestro"
+        other_maestro.write_bytes(self.maestro.read_bytes())
+        other_maestro.chmod(0o700)
+        self.config.write_text(
+            '[mcp_servers.maestro]\ncommand="maestro"\nargs=["mcp"]\n'
+            f"[mcp_servers.maestro.env]\nPATH={json.dumps(str(other))}\n"
+        )
+        install(self.home, None, 60, {"PATH": str(self.maestro.parent)})
+        result = tomllib.loads(self.config.read_text())["mcp_servers"]["maestro"]
+        self.assertEqual(result["args"][-2:], [str(other_maestro), "mcp"])
+        self.assertEqual(result["env"]["PATH"], str(other))
+
+    def test_configured_relative_command_uses_server_working_directory(self):
+        self.config.write_text(
+            '[mcp_servers.maestro]\ncommand="./maestro"\nargs=["mcp"]\n'
+            f"cwd={json.dumps(str(self.maestro.parent))}\n"
+        )
+        install(self.home, None, 60, {})
+        result = tomllib.loads(self.config.read_text())["mcp_servers"]["maestro"]
+        self.assertEqual(result["args"][-2:], [str(self.maestro), "mcp"])
+
+    def test_explicit_relative_override_uses_installer_working_directory(self):
+        self.config.write_text(
+            '[mcp_servers.maestro]\ncommand="maestro"\nargs=["mcp"]\n'
+            'cwd="/unrelated/server/directory"\n'
+        )
+        override = os.path.relpath(self.maestro)
+        install(self.home, override, 60, {})
+        result = tomllib.loads(self.config.read_text())["mcp_servers"]["maestro"]
+        self.assertEqual(result["args"][-2:], [str(self.maestro), "mcp"])
+
     def test_invalid_or_remote_config_is_not_modified(self):
         for original in (
             "broken=[",

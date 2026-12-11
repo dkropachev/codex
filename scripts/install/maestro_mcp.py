@@ -82,10 +82,23 @@ class Bridge:
             return
         self.restarting = False
         self.viewer_opened = False
-        if self.reader_task:
-            self.reader_task.cancel()
-            await asyncio.gather(self.reader_task, return_exceptions=True)
-            self.reader_task = None
+        reader_task, self.reader_task = self.reader_task, None
+        cleanup = asyncio.create_task(self.reap(child, reader_task))
+        cancelled = False
+        while not cleanup.done():
+            try:
+                await asyncio.shield(cleanup)
+            except asyncio.CancelledError:
+                # Signals must not interrupt ownership of the detached process group.
+                cancelled = True
+        cleanup.result()
+        if cancelled:
+            raise asyncio.CancelledError
+
+    async def reap(self, child, reader_task):
+        if reader_task:
+            reader_task.cancel()
+            await asyncio.gather(reader_task, return_exceptions=True)
         # EOF is Maestro's normal shutdown path. Bound cleanup if its JVM hangs.
         child.stdin.close()
         try:

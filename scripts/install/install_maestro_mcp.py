@@ -77,25 +77,29 @@ def install(codex_home, maestro, idle_seconds, environment):
         isinstance(arg, str) for arg in arguments
     ):
         raise ValueError("Existing Maestro arguments must be an array of strings")
+    working_directory = Path.cwd()
+    search_path = environment.get("PATH", os.environ.get("PATH", os.defpath))
+    if maestro is None:
+        working_directory = Path(current.get("cwd") or working_directory).expanduser()
+        search_path = current.get("env", {}).get("PATH", search_path)
+    search_path = os.pathsep.join(
+        str(working_directory / entry) for entry in search_path.split(os.pathsep)
+    )
     if arguments and "--" in arguments and "maestro_mcp.py" in arguments[0]:
         backend = arguments[arguments.index("--") + 1 :]
     elif Path(current.get("command", "")).name == "maestro":
         backend = [current["command"], *arguments]
     else:
         backend = [
-            shutil.which("maestro", path=environment.get("PATH"))
+            shutil.which("maestro", path=search_path)
             or str(Path.home() / ".maestro/bin/maestro"),
             "mcp",
         ]
     selected_binary = maestro or backend[0]
-    binary = (
-        Path(
-            shutil.which(selected_binary, path=environment.get("PATH"))
-            or selected_binary
-        )
-        .expanduser()
-        .resolve()
-    )
+    binary = Path(selected_binary).expanduser()
+    if not os.path.dirname(selected_binary):
+        binary = Path(shutil.which(str(binary), path=search_path) or binary)
+    binary = (working_directory / binary).resolve()
     if not binary.is_file() or not os.access(binary, os.X_OK):
         raise ValueError(
             "Maestro executable not found; install Maestro or pass --maestro PATH"

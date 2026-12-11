@@ -2,9 +2,10 @@
 
 On Linux and macOS, long-lived Codex sessions can retain a separate Maestro JVM
 per MCP connection. The optional guard releases a JVM after 60 idle seconds while
-keeping its lightweight stdio connection available. The next request initializes
-a new JVM. Tool actions are never replayed. Pending calls, server questions, and
-explicitly opened Maestro viewers keep their JVM alive.
+keeping its lightweight stdio connection available. The next tool call initializes
+a new JVM; keepalive pings and cached tool listings do not start one. Tool actions
+are never replayed. Pending calls, server questions, and explicitly opened Maestro
+viewers keep their JVM alive.
 
 Install Python 3.11+, Maestro, a Java version supported by Maestro, and the Android
 SDK used for local device tests. Then run from this checkout:
@@ -15,6 +16,8 @@ python3 scripts/install/install_maestro_mcp.py
 
 The installer discovers Maestro from its existing configuration, `PATH`, or
 `~/.maestro/bin/maestro`. Use `--maestro /path/to/maestro` for another installation.
+Existing commands use the server's configured `PATH` and working directory;
+an explicit `--maestro` override uses the installer's environment and directory.
 It preserves existing environment values and captures `JAVA_HOME`, `ANDROID_HOME`,
 and `ANDROID_SDK_ROOT` from the installation environment when missing. It also
 checks the usual Linux and macOS Android SDK directories. Set those variables
