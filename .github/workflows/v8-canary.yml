@@ -1,10 +1,8 @@
 name: v8-canary
 
-# v8_canary_changes.py applies the same path policy to pull requests and callers.
-# The fork runs the canary by manual dispatch.
+# Dispatch the canary manually to validate V8 builds on the fork.
 on:
   workflow_call:
-  pull_request: {}
   workflow_dispatch:
 
 concurrency:

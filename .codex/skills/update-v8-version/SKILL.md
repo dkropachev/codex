@@ -26,8 +26,8 @@ description: Update Codex's pinned `v8` / `rusty_v8` versions, validate the rele
    ```
 
 4. Validate the release-candidate path before broadening the work:
-   - Prefer checking the `v8-canary` CI result for the candidate branch or PR
-     when one exists, using GitHub check tooling or `gh` as appropriate.
+   - Dispatch `v8-canary` for the candidate branch and check the result using
+     GitHub check tooling or `gh` as appropriate.
    - If CI is unavailable or the user asked for a local-only check, run the
      closest local validation that is practical for the changed surface and say
      explicitly that it is a local substitute, not the full hosted canary.
@@ -56,7 +56,7 @@ Enter this path only when the canary or local build path fails.
    - `third_party/v8/BUILD.bazel`
    - `.github/scripts/rusty_v8_bazel.py`
    - `.github/workflows/v8-canary.yml`
-   - `.github/workflows/rusty-v8-release.yml`
+   - the [upstream V8 release workflow](https://github.com/openai/codex/blob/main/.github/workflows/rusty-v8-release.yml)
 5. Update only the pieces required to restore the target version's build and
    artifact contract. Keep patch explanations and doc changes close to the
    affected files.

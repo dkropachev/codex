@@ -77,6 +77,15 @@ runtime` step and confirm the selected tests pass.
 - Manual package dry-runs and historical backfills retain their package
   validation without running release CI against the default branch.
 
+## Native dependency CI
+
+Dispatch `rust-ci-full.yml` (Cargo voice CI) to build and upload the native
+voice SDK and runtime for Cargo. The Windows jobs use the configured runner
+group for the repository.
+
+Fork builds download and verify the pinned V8 artifacts published by
+`openai/codex`. Dispatch `v8-canary.yml` to validate V8 builds on the fork.
+
 ## Fork Rust Releases
 
 `fork-rust-release.yml` owns releases in `dkropachev/codex`. Push a stable

@@ -1,5 +1,7 @@
 # Python SDK releases
 
+The publication process below runs in `openai/codex`.
+
 Stable CLI releases trigger `python-sdk-cli-release.yml` after `rust-release`
 finishes. Publication requires a successful `release` job and all required runtime
 assets on the published stable release; unrelated publisher failures, such as
