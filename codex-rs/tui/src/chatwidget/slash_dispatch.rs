@@ -19,6 +19,7 @@ use crate::bottom_pane::slash_commands::find_slash_command;
 use crate::goal_display::GOAL_USAGE;
 use crate::goal_files::GoalDraft;
 use crate::workflow_commands::WorkflowCommand;
+use crate::workflow_commands::WorkflowInvocation;
 use crate::workflow_commands::build_hosted_workflow_invocation;
 use crate::workflow_commands::hosted_workflow_invocation_input;
 
@@ -116,12 +117,7 @@ impl ChatWidget {
         let cwd = self.workflow_invocation_cwd();
         match build_hosted_workflow_invocation(&command, &cwd, "") {
             Ok(invocation) => {
-                if self.submit_op(AppCommand::run_workflow_command(
-                    invocation.workflow_dir,
-                    invocation.input,
-                )) {
-                    self.picker_usage_mut().record_command(&command.command);
-                }
+                self.submit_workflow_invocation(&command.command, invocation);
                 self.bottom_pane.drain_pending_submission_state();
             }
             Err(err) => self.add_error_message(err.message().to_string()),
@@ -170,17 +166,21 @@ impl ChatWidget {
 
         match build_hosted_workflow_invocation(&command, &cwd, &prepared_args) {
             Ok(invocation) => {
-                if self.submit_op(AppCommand::run_workflow_command(
-                    invocation.workflow_dir,
-                    invocation.input,
-                )) {
-                    self.picker_usage_mut().record_command(&command.command);
-                }
+                self.submit_workflow_invocation(&command.command, invocation);
                 self.bottom_pane.drain_pending_submission_state();
             }
             Err(err) => self.add_error_message(err.message().to_string()),
         }
         self.bottom_pane.record_pending_slash_command_history();
+    }
+
+    fn submit_workflow_invocation(&mut self, command_name: &str, invocation: WorkflowInvocation) {
+        if self.submit_op(AppCommand::run_workflow_command(
+            invocation.workflow_dir,
+            invocation.input,
+        )) {
+            self.picker_usage_mut().record_command(command_name);
+        }
     }
 
     /// Re-anchor the local daemon's sandbox at the session cwd. A profile ID
@@ -1590,10 +1590,7 @@ impl ChatWidget {
                 }
                 match build_hosted_workflow_invocation(&command, &cwd, &prepared.args) {
                     Ok(invocation) => {
-                        self.submit_op(AppCommand::run_workflow_command(
-                            invocation.workflow_dir,
-                            invocation.input,
-                        ));
+                        self.submit_workflow_invocation(&command.command, invocation);
                         QueueDrain::Stop
                     }
                     Err(err) => {
