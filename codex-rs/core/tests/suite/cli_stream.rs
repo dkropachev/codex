@@ -581,7 +581,7 @@ async fn integration_creates_and_checks_session_file() -> anyhow::Result<()> {
         "No message found in session file containing the marker"
     );
 
-    // Second run: resume should update the existing file.
+    // Resume the latest session in the directory where it was created.
     let marker2 = format!("integration-resume-{}", Uuid::new_v4());
     let prompt2 = format!("echo {marker2}");
     let bin2 = codex_utils_cargo_bin::cargo_bin("codex").unwrap();
@@ -590,8 +590,7 @@ async fn integration_creates_and_checks_session_file() -> anyhow::Result<()> {
         .arg("--skip-git-repo-check")
         .arg("-c")
         .arg(format!("openai_base_url=\"{}/v1\"", server.uri()))
-        .arg("-C")
-        .arg(repo_root())
+        .current_dir(cwd.path())
         .arg("resume")
         .arg("--last")
         .arg("--include-non-interactive")

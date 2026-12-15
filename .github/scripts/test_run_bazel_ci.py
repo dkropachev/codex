@@ -50,6 +50,7 @@ class RunBazelCiTest(unittest.TestCase):
                             ["--jobs=40"]
                             if runner == "macOS"
                             else [
+                                f"--downloader_config={script.with_name('downloader.cfg')}",
                                 "--jobs=80",
                                 "--strategy=TestRunner=local",
                                 "--test_env=RUST_TEST_THREADS=1",
