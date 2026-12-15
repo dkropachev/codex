@@ -34,7 +34,7 @@ async function installWrapper(directory, executable) {
 }
 
 test(
-  "Windows console SIGINT lets the child finish and report its exit code",
+  "A synthetic SIGINT in the Windows launcher preserves the child's exit code",
   { skip: process.platform !== "win32" },
   async () => {
     const directory = await mkdtemp(path.join(tmpdir(), "codex-npm-signal-"));
