@@ -213,8 +213,8 @@ impl CommandPopup {
         let first = if self.command_filter.is_empty() {
             self.unfiltered_items().next()
         } else {
-            filtered = self.filtered_items();
-            filtered.first()
+            filtered = self.filtered();
+            filtered.first().map(|(command, _)| command)
         };
         let selected_idx = match first {
             Some(CommandItem::Builtin(
