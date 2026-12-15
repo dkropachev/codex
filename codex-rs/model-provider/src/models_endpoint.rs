@@ -36,6 +36,8 @@ use codex_otel::TelemetryAuthMode;
 use codex_protocol::error::CodexErr;
 use codex_protocol::error::Result as CoreResult;
 use codex_protocol::openai_models::ModelInfo;
+use codex_protocol::openai_models::ModelsResponse;
+use codex_protocol::openai_models::deserialize_model_infos_with_legacy_base;
 use codex_response_debug_context::extract_response_debug_context;
 use codex_response_debug_context::telemetry_transport_error_message;
 use codex_runtime_agent_instance::RuntimeAuthManager;
@@ -74,6 +76,17 @@ fn supports_gateway_catalog(info: &ModelProviderInfo) -> bool {
 
 fn is_provider_catalog(info: &ModelProviderInfo) -> bool {
     info.model_catalog_url.is_some() || supports_gateway_catalog(info)
+}
+
+enum CatalogFormat {
+    CodexOnly,
+    OpenAiCompatible,
+}
+
+#[derive(serde::Deserialize)]
+struct CodexCatalogResponse {
+    #[serde(deserialize_with = "deserialize_model_infos_with_legacy_base")]
+    models: Vec<ModelInfo>,
 }
 
 /// Provider-owned OpenAI-compatible `/models` endpoint.
@@ -151,9 +164,27 @@ impl OpenAiModelsEndpoint {
         client_version: &str,
         http_client_factory: HttpClientFactory,
     ) -> CoreResult<ModelsEndpointResponse> {
+        // An implicit gateway probe only replaces the picker with Codex metadata.
+        let format = if supports_gateway_catalog(&self.provider_info)
+            && self.provider_info.model_catalog_url.is_none()
+        {
+            CatalogFormat::CodexOnly
+        } else {
+            CatalogFormat::OpenAiCompatible
+        };
+        self.list_models_with_format(client_version, http_client_factory, format)
+            .await
+    }
+
+    async fn list_models_with_format(
+        &self,
+        client_version: &str,
+        http_client_factory: HttpClientFactory,
+        format: CatalogFormat,
+    ) -> CoreResult<ModelsEndpointResponse> {
         timeout(
             MODELS_REFRESH_TIMEOUT,
-            self.fetch_models(client_version, http_client_factory),
+            self.fetch_models(client_version, http_client_factory, format),
         )
         .await
         .map_err(|_| CodexErr::RequestTimeout)?
@@ -163,6 +194,7 @@ impl OpenAiModelsEndpoint {
         &self,
         client_version: &str,
         http_client_factory: HttpClientFactory,
+        format: CatalogFormat,
     ) -> CoreResult<ModelsEndpointResponse> {
         let resolved = resolve_request_auth(
             self.provider_info.clone(),
@@ -243,7 +275,7 @@ impl OpenAiModelsEndpoint {
             agent_identity_telemetry,
             auth_env: self.auth_env(),
         });
-        let (models, etag) = {
+        let (body, etag) = {
             let transport = self
                 .transport_builder
                 .build(http_client_factory, request_url.clone())
@@ -251,7 +283,7 @@ impl OpenAiModelsEndpoint {
             let client = ModelsClient::new(transport, api_provider, api_auth)
                 .with_telemetry(Some(request_telemetry));
             client
-                .list_models(
+                .list_models_raw(
                     request_url,
                     HeaderMap::new(),
                     (provider_catalog && self.provider_info.model_catalog_url.is_none())
@@ -275,6 +307,22 @@ impl OpenAiModelsEndpoint {
                     map_api_error(error)
                 })
         }?;
+        let models = match format {
+            CatalogFormat::CodexOnly => serde_json::from_slice::<CodexCatalogResponse>(&body)
+                .map(|response| response.models),
+            CatalogFormat::OpenAiCompatible => {
+                serde_json::from_slice::<ModelsResponse>(&body).map(|response| response.models)
+            }
+        }
+        .map_err(|error| {
+            map_api_error(codex_api::ApiError::Stream(format!(
+                "failed to decode models response: {:?} at line {} column {} (body: {} bytes)",
+                error.classify(),
+                error.line(),
+                error.column(),
+                body.len()
+            )))
+        })?;
         if provider_catalog {
             let mut slugs = HashSet::new();
             if models
@@ -437,9 +485,10 @@ pub async fn list_provider_models_uncached(
     );
     let client_version = codex_models_manager::client_version_to_whole();
     let response = endpoint
-        .list_models(
+        .list_models_with_format(
             &client_version,
             HttpClientFactory::new(OutboundProxyPolicy::ReqwestDefault),
+            CatalogFormat::OpenAiCompatible,
         )
         .await?;
     Ok(response.models)
