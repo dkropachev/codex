@@ -5488,8 +5488,11 @@ impl Session {
                         standalone_items.push(fragment.render_fragment().into());
                     }
                     "developer"
-                        if fragment.content_kind().as_str()
-                            == "permissions.scoped_instructions" =>
+                        if matches!(
+                            fragment.content_kind().as_str(),
+                            "permissions.scoped_instructions"
+                                | crate::context::world_state::TOOL_NAMESPACE_INSTRUCTIONS_KIND
+                        ) =>
                     {
                         // Initial and compacted windows can install these items without the
                         // ordinary recording boundary. Finalize their size and identity here.

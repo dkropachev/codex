@@ -1,5 +1,6 @@
 //! Keeps structured declarations intact while bounding each serialized context item.
 
+use super::WorldStateUpdate;
 use super::tool_instructions::MAX_ITEM_BYTES;
 use codex_protocol::ResponseItemId;
 use codex_protocol::error::CodexErrorDetails;
@@ -37,6 +38,19 @@ pub(super) fn namespace_instructions_need_text(definition: &Value) -> bool {
     // Carry guidance once when the whole namespace cannot fit one item, instead
     // of repeating it in every batch of members.
     definition.to_string().len() + 2 > declaration_budget()
+}
+
+pub(super) fn declaration_updates(definitions: &[Value]) -> Result<Vec<WorldStateUpdate>> {
+    Ok(declaration_batches(definitions)?
+        .into_iter()
+        .map(|tools| {
+            WorldStateUpdate::prefix_item(ResponseItem::AdditionalTools {
+                id: None,
+                role: "developer".to_string(),
+                tools: Arc::from(tools),
+            })
+        })
+        .collect())
 }
 
 #[expect(

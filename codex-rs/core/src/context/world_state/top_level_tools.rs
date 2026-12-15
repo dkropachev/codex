@@ -11,6 +11,7 @@ use super::WorldStateSection;
 use super::WorldStateUpdate;
 use super::WorldStateUpdateContent;
 use super::tool_declaration_batches::declaration_batches;
+use super::tool_declaration_batches::declaration_updates;
 use super::tool_declaration_batches::namespace_instructions_need_text;
 use super::tool_instructions::ToolInstructions;
 use crate::context::ContextualUserFragment;
@@ -106,9 +107,8 @@ impl TopLevelToolsState {
             }
             if namespace_instructions_need_text(definition) {
                 // A growing member can move unchanged guidance out of the native header.
-                // Distinguish that representation, including snapshots from older rollouts,
-                // so the transition appends the complete guidance once.
-                header = serde_json::json!({"declaration": header, "instructions_in_text": true});
+                // Reassert it once when resuming snapshots that may have suppressed the text.
+                header = serde_json::json!({"declaration": header, "instructions_in_text": 2});
             }
             insert_hash(name.to_string(), &header)?;
         }
@@ -316,7 +316,7 @@ impl TopLevelToolsState {
             }
             if changed(name)
                 && (needs_text_update || large_namespace_instructions)
-                && (previous.is_some() || !manages_exec)
+                && (previous.is_some() || !manages_exec || large_namespace_instructions)
             {
                 // Namespace declarations require a member. Update metadata as text without
                 // repeating unchanged tool definitions.
@@ -344,18 +344,8 @@ impl TopLevelToolsState {
                 }
             }
         }
-        let mut updates = Vec::new();
-        if !tools.is_empty() {
-            // Every delta is a subset of the declarations validated by new().
-            let batches = declaration_batches(&tools).expect("validated tool declarations");
-            updates.extend(batches.into_iter().map(|tools| {
-                WorldStateUpdate::prefix_item(ResponseItem::AdditionalTools {
-                    id: None,
-                    role: "developer".to_string(),
-                    tools: Arc::from(tools),
-                })
-            }));
-        }
+        // Every delta is a subset of the declarations validated by new().
+        let mut updates = declaration_updates(&tools).expect("validated tool declarations");
         updates.extend(namespace_updates);
         updates
     }
@@ -411,6 +401,10 @@ impl TopLevelToolsState {
     }
 
     /// Append exec catalog updates and return the matching comparison snapshot.
+    #[expect(
+        clippy::expect_used,
+        reason = "new() validates every atomic declaration before diffing"
+    )]
     fn append_exec_updates(
         &self,
         previous: Option<&BTreeMap<String, WorldStateHash>>,
@@ -480,15 +474,14 @@ impl TopLevelToolsState {
                         self.metrics.as_deref(),
                     );
                 }
+                let large_namespace_instructions = namespace_instructions_need_text(namespace);
                 let mut namespace = namespace.clone();
                 namespace["tools"] = Value::Array(vec![declaration.clone()]);
-                updates.push(WorldStateUpdate::prefix_item(
-                    ResponseItem::AdditionalTools {
-                        id: None,
-                        role: "developer".to_string(),
-                        tools: Arc::from(vec![namespace]),
-                    },
-                ));
+                if large_namespace_instructions {
+                    namespace["description"] = Value::String(String::new());
+                }
+                updates
+                    .extend(declaration_updates(&[namespace]).expect("validated exec declaration"));
             }
             // Removal notices: include exec entries removed while it was unavailable.
             if let Some(previous) = previous_exec {

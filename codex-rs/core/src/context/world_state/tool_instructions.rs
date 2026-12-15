@@ -14,7 +14,7 @@ use codex_utils_string::take_bytes_at_char_boundary;
 
 pub(super) const MAX_ITEM_BYTES: usize = 40_000;
 const TEXT_ITEM_BYTES: usize = 4_000;
-const CONTENT_KIND: &str = "tools.namespace_instructions";
+pub(crate) const TOOL_NAMESPACE_INSTRUCTIONS_KIND: &str = "tools.namespace_instructions";
 pub(super) const SCOPED_PERMISSION_KIND: &str = "permissions.scoped_instructions";
 const PERMISSION_ITEM_BYTES: usize = 1_000;
 // Leave room for framing and ordinary metadata so volatile stamps do not shift payload cuts.
@@ -36,7 +36,7 @@ impl ContextualUserFragment for ToolInstructions {
         "developer"
     }
     fn content_kind(&self) -> ContentItemKind {
-        ContentItemKind(CONTENT_KIND.to_string())
+        ContentItemKind(TOOL_NAMESPACE_INSTRUCTIONS_KIND.to_string())
     }
     fn markers(&self) -> (&'static str, &'static str) {
         Self::type_markers()
@@ -120,7 +120,7 @@ pub(crate) fn bound_world_state_instruction_items(items: Vec<ResponseItem>) -> V
         } else {
             MAX_ITEM_BYTES
         };
-        let supported_kind = matches!(metadata.content_item_kinds.as_deref(), Some([kind]) if matches!(kind.0.as_str(), CONTENT_KIND | "tools.incremental_update" | "tools.removed_definition" | SCOPED_PERMISSION_KIND));
+        let supported_kind = matches!(metadata.content_item_kinds.as_deref(), Some([kind]) if matches!(kind.0.as_str(), TOOL_NAMESPACE_INSTRUCTIONS_KIND | "tools.incremental_update" | "tools.removed_definition" | SCOPED_PERMISSION_KIND));
         if role != "developer"
             || !supported_kind
             || text.is_empty()

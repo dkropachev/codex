@@ -71,6 +71,7 @@ pub(crate) use persistent_mode::PersistentModeState;
 pub(crate) use plugins_instructions::PluginsInstructionsState;
 pub(crate) use pull_request_context::PullRequestContextState;
 pub(crate) use realtime::RealtimeState;
+pub(crate) use tool_instructions::TOOL_NAMESPACE_INSTRUCTIONS_KIND;
 pub(crate) use tool_instructions::bound_world_state_instruction_items;
 pub(crate) use tools::ToolsState;
 pub(crate) use top_level_tools::IncrementalToolsUpdate;
