@@ -11,6 +11,7 @@ def wine_rust_test(
         host_binaries = {},
         data = [],
         target_compatible_with = [],
+        tags = [],
         **kwargs):
     """Defines an x86-64 Linux Rust test with a pinned Wine runtime.
 
@@ -37,6 +38,7 @@ def wine_rust_test(
       host_binaries: Map from `CARGO_BIN_EXE_*` suffixes to Linux host targets.
       data: Additional runtime data for the Linux test.
       target_compatible_with: Additional compatibility constraints.
+      tags: Additional test tags.
       **kwargs: Remaining attributes forwarded to `rust_test`.
     """
     binaries = dict(host_binaries)
@@ -65,5 +67,6 @@ def wine_rust_test(
         data = data + runtime.data,
         env = runtime.env,
         target_compatible_with = target_compatible_with + WINE_TEST_TARGET_COMPATIBLE_WITH,
+        tags = tags + ["cross-os"],
         **kwargs
     )

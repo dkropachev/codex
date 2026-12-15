@@ -1,67 +1,148 @@
 name: blocking-ci
 
-# This is the single entrypoint for checks that block a PR merge. It also runs
-# after pushes to main so the same check family stays grouped in the Actions UI.
 on:
-  pull_request: {}
-  push:
-    branches: [main]
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+permissions:
+  actions: read
+  contents: read
 
 concurrency:
-  # Retain every main revision, but only validate the latest revision of a PR.
-  group: blocking-ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('main-{0}', github.run_id) }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: blocking-ci-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
-  # Keep reusable workflow calls alphabetized. The `required` job below is the
-  # version-controlled list that the main-branch ruleset should require.
-  blob-size-policy:
-    name: Blob size policy
-    uses: ./.github/workflows/blob-size-policy.yml
-    secrets: inherit
-
-  linux-arm64-tests:
-    name: Linux ARM64 tests
-    uses: ./.github/workflows/platform-bazel-tests.yml
-    with:
-      runner: ubuntu-24.04-arm
-      target: aarch64-unknown-linux-gnu
-      test_suite: pr
-    secrets: inherit
-
-  linux-x64-tests:
-    name: Linux x86_64 tests
-    uses: ./.github/workflows/platform-bazel-tests.yml
-    with:
-      runner: ubuntu-24.04
-      target: x86_64-unknown-linux-gnu
-      test_suite: pr
-    secrets: inherit
-
-  rust-ci:
-    name: rust-ci
-    uses: ./.github/workflows/rust-ci.yml
-    secrets: inherit
-
   required:
     name: CI required
-    # Without `always()`, GitHub skips this job after a failed dependency and a
-    # required check can appear successful instead of reporting the failure.
-    if: ${{ always() && !cancelled() }}
-    needs:
-      - blob-size-policy
-      - linux-arm64-tests
-      - linux-x64-tests
-      - rust-ci
     runs-on: ubuntu-24.04
+    timeout-minutes: 120
     steps:
-      # Keep the helper on the same combined revision as the child workflows so
-      # the merge gate evaluates the exact candidate they validated.
+      - uses: openai/fence@9d10445098284f8e8bbf67495fc8c2eaa34c28c5 # pin@v0.12.7
+        with:
+          mode: audit
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
+          fetch-depth: 2
           persist-credentials: false
 
-      - name: Require successful dependencies
+      - name: Find the base of the synthetic merge commit
+        id: diff
+        run: |
+          git rev-parse --verify HEAD^2 >/dev/null
+          base="$(git rev-parse --verify HEAD^1)"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          docs="$(python3 .github/scripts/pr_bazel_tests.py docs-only --base "$base")"
+          echo "docs=$docs" >> "$GITHUB_OUTPUT"
+
+      - name: Check changed blob sizes
         env:
-          NEEDS: ${{ toJSON(needs) }}
-        run: python3 .github/scripts/check_ci_results.py
+          BASE_SHA: ${{ steps.diff.outputs.base }}
+        run: |
+          python3 scripts/check_blob_size.py \
+            --base "$BASE_SHA" --head HEAD --max-bytes 512000 \
+            --allowlist .github/blob-size-allowlist.txt
+
+      - uses: dtolnay/rust-toolchain@d124f86f28ff42855784ff3319f48ac182c248f8 # 1.99.1
+        if: steps.diff.outputs.docs != 'true'
+        with:
+          components: rustfmt
+      - uses: taiki-e/install-action@44c6d64aa62cd779e873306675c7a58e86d6d532 # v2.62.49
+        if: steps.diff.outputs.docs != 'true'
+        with:
+          tool: cargo-shear@1.11.2
+      - name: Check Rust formatting and manifests
+        if: steps.diff.outputs.docs != 'true'
+        run: |
+          python3 .github/scripts/verify_cargo_workspace_manifests.py
+          cd codex-rs
+          cargo fmt -- --config imports_granularity=Item --check
+          cargo shear --deny-warnings
+
+      - name: Download the exact main dependency map
+        if: steps.diff.outputs.docs != 'true'
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ steps.diff.outputs.base }}
+        run: |
+          runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/postmerge-ci.yml/runs?head_sha=$BASE_SHA&event=push&branch=main&per_page=10" --jq '.workflow_runs[].id')"
+          for run in $runs; do
+            if gh run download "$run" --repo "$GITHUB_REPOSITORY" \
+                --name "bazel-dependency-map-$BASE_SHA" --dir "$RUNNER_TEMP/pr-dependency-map"; then
+              break
+            fi
+          done
+
+      - name: Prepare Bazel CI
+        if: steps.diff.outputs.docs != 'true'
+        id: prepare_bazel
+        uses: ./.github/actions/prepare-bazel-ci
+        with:
+          target: x86_64-unknown-linux-gnu
+          cache-scope: bazel-test
+
+      - name: Select Bazel targets
+        id: selection
+        env:
+          BASE_SHA: ${{ steps.diff.outputs.base }}
+        run: |
+          mode="$(python3 .github/scripts/pr_bazel_tests.py select --base "$BASE_SHA" \
+            --map "$RUNNER_TEMP/pr-dependency-map/bazel-dependency-map.json" \
+            --targets "$RUNNER_TEMP/pr-bazel-targets" --summary "$GITHUB_STEP_SUMMARY")"
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+
+      - name: Broad Bazel fallback
+        if: steps.selection.outputs.mode == 'fallback'
+        run: echo "See test selection in the run summary."
+
+      - name: Cold external-fork run
+        if: >-
+          steps.selection.outputs.mode != 'docs' &&
+          github.event.pull_request.head.repo.fork &&
+          github.event.pull_request.head.repo.full_name != github.repository &&
+          steps.prepare_bazel.outputs.repository-cache-matched-key == ''
+        run: echo "No Bazel repository cache was restored for an external fork."
+
+      - name: Check Bazel module and workflow scripts
+        if: steps.selection.outputs.mode == 'fallback'
+        run: |
+          python3 .github/scripts/rusty_v8_bazel.py check-module-bazel
+          just test-github-scripts
+          ./scripts/check-module-bazel-lock.sh
+
+      - name: Resolve app-server and exec-server compatibility releases
+        if: steps.selection.outputs.mode != 'docs'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          releases="$(python3 .github/scripts/resolve_exec_server_releases.py)"
+          echo "CODEX_COMPAT_RELEASES=$releases" >> "$GITHUB_ENV"
+
+      - name: Run native Bazel tests
+        if: steps.selection.outputs.mode != 'docs'
+        env:
+          BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+          CODEX_BUILDBUDDY_RESOURCE_PROFILE: ${{ vars.CODEX_BUILDBUDDY_RESOURCE_PROFILE || 'auto' }}
+        run: |
+          mapfile -t targets < "$RUNNER_TEMP/pr-bazel-targets"
+          ./.github/scripts/run-bazel-ci.sh \
+            --print-failed-action-summary --print-failed-test-logs -- \
+            test --config=ci-linux --build_tests_only --skip_incompatible_explicit_targets \
+            --test_tag_filters=-argument-comment-lint,-cross-os \
+            --local_test_jobs=2 --test_verbose_timeout_warnings \
+            --build_metadata=COMMIT_SHA="$GITHUB_SHA" -- "${targets[@]}"
+
+      - name: Upload Bazel execution logs
+        if: always() && !cancelled() && steps.selection.outputs.mode != 'docs'
+        continue-on-error: true
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: bazel-execution-logs-pr
+          path: ${{ runner.temp }}/bazel-execution-logs
+          if-no-files-found: ignore
+
+      - name: Check for a clean worktree
+        if: always() && !cancelled()
+        uses: ./.github/actions/check-clean-worktree

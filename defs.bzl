@@ -711,7 +711,7 @@ def codex_rust_crate(
                 target_compatible_with = WINE_TEST_TARGET_COMPATIBLE_WITH,
                 # This wrapper has no Rust sources and transitions a data
                 # dependency to a Windows toolchain the lint does not register.
-                tags = test_tags + ["no-argument-comment-lint"],
+                tags = test_tags + ["no-argument-comment-lint", "cross-os"],
                 **wine_test_kwargs
             )
 
@@ -748,7 +748,7 @@ def codex_rust_crate(
             test_bin = ":" + windows_cross_test_binary,
             workspace_root_marker = "//codex-rs/utils/cargo-bin:repo_root.marker",
             target_compatible_with = WINDOWS_GNULLVM_ONLY,
-            tags = test_tags,
+            tags = test_tags + ["cross-os"],
             **windows_cross_test_kwargs
         )
 
