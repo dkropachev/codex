@@ -1,12 +1,6 @@
 #!/usr/bin/env python3
 
-"""Decide which V8 canary work is needed for a commit range.
-
-The workflow deliberately has no trigger-level path filters because it is both
-directly triggered for pull requests and called by postmerge-ci. Keeping the
-patterns here gives those entrypoints one source of truth; unrelated events
-still run metadata but skip the expensive build matrices.
-"""
+"""Select V8 canary builds for a commit range or force them on manual runs."""
 
 import argparse
 import subprocess
@@ -16,8 +10,6 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[2]
-# These patterns replace the old pull_request/push path filters. Include parent
-# workflow changes because they can alter whether the canary is invoked.
 CANARY_PATH_PATTERNS = {
     ".bazelrc",
     ".github/actions/prepare-bazel-ci/**",
@@ -27,8 +19,6 @@ CANARY_PATH_PATTERNS = {
     ".github/scripts/rusty_v8_module_bazel.py",
     ".github/scripts/setup-dev-drive.ps1",
     ".github/scripts/v8_canary_changes.py",
-    ".github/workflows/postmerge-ci.yml",
-    ".github/workflows/rusty-v8-release.yml",
     ".github/workflows/v8-canary.yml",
     "MODULE.bazel",
     "MODULE.bazel.lock",
@@ -48,7 +38,6 @@ WINDOWS_SOURCE_BUILD_PATHS = {
     ".github/scripts/rusty_v8_module_bazel.py",
     ".github/scripts/setup-dev-drive.ps1",
     ".github/scripts/v8_canary_changes.py",
-    ".github/workflows/rusty-v8-release.yml",
     ".github/workflows/v8-canary.yml",
     "patches/v8_array_sort_elements_kind.patch",
 }
