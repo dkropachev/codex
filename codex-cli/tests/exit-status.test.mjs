@@ -58,9 +58,12 @@ test(
         { stdio: ["pipe", "pipe", "inherit", "ipc"], timeout: 10_000 },
       );
       const exit = once(launcher, "exit");
+      let reply;
+      launcher.once("message", (message) => {
+        reply = message;
+        launcher.stdin.end("finish");
+      });
       launcher.stdout.once("data", () => launcher.send("interrupt"));
-      const [reply] = await once(launcher, "message");
-      launcher.stdin.end("finish");
       assert.deepEqual(await exit, [17, null]);
       assert.deepEqual(reply, { handled: true });
     } finally {
