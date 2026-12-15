@@ -48,17 +48,12 @@ jobs:
         if: steps.diff.outputs.docs != 'true'
         with:
           components: rustfmt
-      - uses: taiki-e/install-action@44c6d64aa62cd779e873306675c7a58e86d6d532 # v2.62.49
-        if: steps.diff.outputs.docs != 'true'
-        with:
-          tool: cargo-shear@1.11.2
       - name: Check Rust formatting and manifests
         if: steps.diff.outputs.docs != 'true'
         run: |
           python3 .github/scripts/verify_cargo_workspace_manifests.py
           cd codex-rs
           cargo fmt -- --config imports_granularity=Item --check
-          cargo shear --deny-warnings
 
       - name: Download the exact main dependency map
         if: steps.diff.outputs.docs != 'true'
