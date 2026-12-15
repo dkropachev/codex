@@ -354,7 +354,6 @@ async fn incremental_metadata_refresh_does_not_merge_with_realtime() -> Result<(
             voice_session_id: None,
             transport: None,
             version: Some(RealtimeConversationVersion::V3),
-            voice: None,
         }))
         .await?;
     wait_for_event(&test.codex, |event| {

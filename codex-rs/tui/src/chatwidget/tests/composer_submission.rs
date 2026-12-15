@@ -52,7 +52,7 @@ async fn reconnect_keeps_a_split_command_unselected_in_the_new_widget() {
 #[tokio::test]
 async fn reconnect_keeps_a_dismissed_command_popup_closed() {
     let (mut chat, _events, _ops) = make_chatwidget_manual(/*model_override*/ None).await;
-    chat.apply_external_edit("/config".into());
+    chat.apply_external_edit("/preferences".into());
     chat.handle_restricted_key(KeyCode::Esc.into(), RestrictedInputMode::Disconnected);
     let mut input = chat.capture_thread_input_state().expect("offline draft");
     input.reconnect_pending = true;

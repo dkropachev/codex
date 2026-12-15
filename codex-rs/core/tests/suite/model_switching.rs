@@ -210,7 +210,7 @@ async fn first_turn_model_change_appends_model_instructions_developer_message(
                     .model_messages
                     .as_mut()
                     .expect("model message template")
-                    .instructions_template = Some(instructions.clone());
+                    .instructions_template = Some(instructions.clone().into());
             }
         })
         .with_model("gpt-5.6-terra");
@@ -366,7 +366,7 @@ async fn model_change_appends_model_instructions_developer_message(
                     .model_messages
                     .as_mut()
                     .expect("model message template")
-                    .instructions_template = Some(instructions.clone());
+                    .instructions_template = Some(instructions.clone().into());
             }
         })
         .with_model("gpt-5.6-terra");

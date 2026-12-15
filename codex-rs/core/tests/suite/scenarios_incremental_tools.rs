@@ -260,7 +260,7 @@ async fn incremental_tools_append_changed_catalog_without_rewriting_history(
                     .model_messages
                     .as_mut()
                     .expect("model messages")
-                    .instructions_template = Some(updated_template);
+                    .instructions_template = Some(updated_template.into());
             }
             updated
                 .model_messages

@@ -1491,14 +1491,14 @@ async fn grandchild_full_fork_preserves_context_baseline(
                     .model_messages
                     .as_mut()
                     .expect("default model message template")
-                    .instructions_template = Some("123".repeat(/*n*/ 10_001));
+                    .instructions_template = Some("123".repeat(/*n*/ 10_001).into());
                 let mut updated = model.clone();
                 updated.slug = "bounded-fork-model".to_string();
                 updated
                     .model_messages
                     .as_mut()
                     .expect("updated model message template")
-                    .instructions_template = Some("456".repeat(/*n*/ 10_001));
+                    .instructions_template = Some("456".repeat(/*n*/ 10_001).into());
                 catalog.models.push(updated);
             }
             if compact_parent {

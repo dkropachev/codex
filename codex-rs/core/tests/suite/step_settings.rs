@@ -1468,12 +1468,14 @@ async fn active_model_switch_uses_destination_token_window_and_budget_defaults()
                     reminder_message_template: format!(
                         "{} reminder: {{n_remaining}} tokens remain.",
                         model.slug
-                    ),
-                    guidance_message: format!("Use {} token-budget guidance.", model.slug),
+                    )
+                    .into(),
+                    guidance_message: format!("Use {} token-budget guidance.", model.slug).into(),
                     auto_compact_fallback_prompt: format!(
                         "Save {} state before rollover.",
                         model.slug
-                    ),
+                    )
+                    .into(),
                     auto_compact_fallback_buffer_tokens: buffer_tokens,
                 });
             }

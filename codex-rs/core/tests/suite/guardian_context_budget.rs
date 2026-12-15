@@ -137,10 +137,9 @@ async fn review_preserves_user_instructions_until_request_budgeting(
     let followup_instruction = "Keep all files private.";
     let followup =
         format!("{followup_instruction}{padding}{padding}{padding}{padding}{followup_instruction}");
-    let approval = format!(
-        "{}\nApproved action: {command}",
-        codex_guardian_context::MANUAL_APPROVAL_DEVELOPER_PREFIX
-    );
+    let approval = format!("{MANUAL_APPROVAL_DEVELOPER_PREFIX}\nApproved action: {command}");
+    let hook_context =
+        format!("{MANUAL_APPROVAL_DEVELOPER_PREFIX}\nApproved action: write scratch/notes.txt");
     let restriction = "Revoke permission to edit files. Only run the echo command.";
     test.codex
         .inject_response_items(vec![
