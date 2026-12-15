@@ -116,10 +116,12 @@ impl ChatWidget {
         let cwd = self.workflow_invocation_cwd();
         match build_hosted_workflow_invocation(&command, &cwd, "") {
             Ok(invocation) => {
-                self.submit_op(AppCommand::run_workflow_command(
+                if self.submit_op(AppCommand::run_workflow_command(
                     invocation.workflow_dir,
                     invocation.input,
-                ));
+                )) {
+                    self.picker_usage_mut().record_command(&command.command);
+                }
                 self.bottom_pane.drain_pending_submission_state();
             }
             Err(err) => self.add_error_message(err.message().to_string()),
@@ -168,10 +170,12 @@ impl ChatWidget {
 
         match build_hosted_workflow_invocation(&command, &cwd, &prepared_args) {
             Ok(invocation) => {
-                self.submit_op(AppCommand::run_workflow_command(
+                if self.submit_op(AppCommand::run_workflow_command(
                     invocation.workflow_dir,
                     invocation.input,
-                ));
+                )) {
+                    self.picker_usage_mut().record_command(&command.command);
+                }
                 self.bottom_pane.drain_pending_submission_state();
             }
             Err(err) => self.add_error_message(err.message().to_string()),

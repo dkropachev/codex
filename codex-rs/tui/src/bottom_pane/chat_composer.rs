@@ -200,9 +200,9 @@
 //! The slash popup supports navigation and configured submit keys for local commands.
 //! Tab completes without queuing. A connection change keeps the same selection or leaves
 //! the menu unselected if the command disappears.
-//! Local commands include `/warnings`, `/config`, `/rc` (alias `/remote`, including `stop`),
-//! `/feedback` (thread ID and reconnection guidance), `/quit`, and `/exit`. Searching for
-//! other commands shows that they require a server connection. `?` becomes literal input.
+//! Local commands include `/warnings`, `/config`, `/preferences`, `/rc` (alias `/remote`,
+//! including `stop`), `/feedback` (thread ID and reconnection guidance), `/quit`, and `/exit`.
+//! Searching for other commands shows that they require a server connection. `?` becomes literal input.
 //! When connected but the thread is unavailable, configured
 //! submit keys may dispatch explicitly allowed recovery and local commands; other drafts stay put.
 //! Escape dismisses command and argument popups while preserving the Vim Insert-to-Normal transition.

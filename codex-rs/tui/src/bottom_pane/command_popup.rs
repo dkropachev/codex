@@ -109,6 +109,7 @@ impl CommandPopup {
         self.commands.sort_by_key(|item| {
             Reverse(frequencies.get(item.command()).copied().unwrap_or_default())
         });
+        self.select_default();
         self
     }
 
@@ -143,18 +144,17 @@ impl CommandPopup {
             SlashCommandItem::Workflow(command) => Some(CommandItem::Workflow(command)),
         })
         .collect();
-        Self {
+        let mut popup = Self {
             disconnected: flags.disconnected,
             command_filter: String::new(),
             workflow_argument_filter: String::new(),
             commands,
             side_conversation_active: flags.side_conversation_active,
-            state: ScrollState {
-                selected_idx: Some(0),
-                ..ScrollState::new()
-            },
+            state: ScrollState::new(),
             daybreak_command_description: flags.daybreak_command_description,
-        }
+        };
+        popup.select_default();
+        popup
     }
 
     /// Changing availability can reorder or hide rows. Never retarget a pending Enter.
@@ -204,20 +204,21 @@ impl CommandPopup {
         if self.command_filter != previous_filter
             || self.workflow_argument_filter != previous_workflow_argument_filter
         {
-            self.state.reset();
-            self.state.selected_idx = Some(0);
-        } else if self.state.selected_idx.is_none() {
-            return;
+            self.select_default();
         }
+    }
+
+    fn select_default(&mut self) {
         let items = self.filtered_items();
+        self.state.reset();
         if let Some(CommandItem::Builtin(
             cmd @ (SlashCommand::Exit | SlashCommand::Quit | SlashCommand::Logout),
         )) = items.first()
             && !self.command_filter.eq_ignore_ascii_case(cmd.command())
         {
-            self.state.selected_idx = None;
             return;
         }
+        self.state.selected_idx = Some(0);
         self.state.clamp_selection(items.len());
     }
 
@@ -1257,6 +1258,14 @@ mod tests {
             .collect::<Vec<_>>();
         insta::assert_snapshot!(format!("{labels:?}"), @r#"["  /exit", "  /side", "  /model"]"#);
         popup.move_down();
+        assert_eq!(
+            popup.selected_item(),
+            Some(CommandItem::Builtin(SlashCommand::Exit))
+        );
+        popup.on_composer_text_change("/".into());
+        let rows = popup.rows_from_matches(popup.filtered());
+        let label = format!("{}{}", rows[0].name_prefix_spans[0].content, rows[0].name);
+        insta::assert_snapshot!(label, @"› /exit");
         assert_eq!(
             popup.selected_item(),
             Some(CommandItem::Builtin(SlashCommand::Exit))

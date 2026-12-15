@@ -56,11 +56,14 @@ pub(super) struct ConversationFrame {
 
 impl ConversationFrame {
     pub(super) fn has_caller_inset(&self) -> bool {
-        self.inset.is_some()
-            && self.command_center.is_none()
-            && self.sidebar.is_none()
-            && self.chat_strip.is_none()
-            && self.restore_header.is_none()
+        self.inset.is_some() && !self.has_owned_layout()
+    }
+
+    fn has_owned_layout(&self) -> bool {
+        self.command_center.is_some()
+            || self.sidebar.is_some()
+            || self.chat_strip.is_some()
+            || self.restore_header.is_some()
     }
 
     pub(super) fn side_pane(&self) -> Option<&side_pane::SidePaneLayout> {
@@ -288,11 +291,7 @@ impl App {
     ) -> Result<Rect> {
         self.transcript_view.image_protocol = self.prepare_frame_images(tui);
         let frames = tui.frame_requester();
-        if self.conversation_frame.command_center.is_some()
-            || self.conversation_frame.sidebar.is_some()
-            || self.conversation_frame.chat_strip.is_some()
-            || self.conversation_frame.restore_header.is_some()
-        {
+        if self.conversation_frame.has_owned_layout() {
             // Recompute our own inset on every frame, including the first narrow frame.
             self.conversation_frame = ConversationFrame::default();
         }
