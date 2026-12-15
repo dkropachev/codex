@@ -40,6 +40,11 @@ on:
         required: false
         default: 2
         type: number
+      native_linux_only:
+        description: Use the native x86_64 Linux test configuration
+        required: false
+        default: false
+        type: boolean
       cache_test_results:
         description: Reuse cached test results
         required: true
@@ -65,6 +70,10 @@ on:
         required: false
         default: 2
         type: number
+      native_linux_only:
+        required: false
+        default: false
+        type: boolean
       test_suite:
         required: false
         default: full
@@ -129,6 +138,8 @@ jobs:
           # Pilot only on x86_64 Linux; ARM64 retains automatic allocation.
           CODEX_BUILDBUDDY_RESOURCE_PROFILE: ${{ inputs.target == 'x86_64-unknown-linux-gnu' && vars.CODEX_BUILDBUDDY_RESOURCE_PROFILE || 'auto' }}
           LOCAL_TEST_JOBS: ${{ inputs.local_test_jobs }}
+          NATIVE_LINUX_ONLY: ${{ inputs.native_linux_only }}
+          TARGET: ${{ inputs.target }}
           TEST_SUITE: ${{ inputs.test_suite }}
           TEST_PARTITION: ${{ inputs.test_partition }}
           CACHE_TEST_RESULTS: ${{ inputs.cache_test_results && 'auto' || 'no' }}
@@ -138,6 +149,22 @@ jobs:
             echo 'Only the full suite supports package partitions' >&2
             exit 1
           fi
+          native_args=()
+          test_tags=-argument-comment-lint
+          if [[ "$NATIVE_LINUX_ONLY" == true ]]; then
+            case "$TARGET" in
+              x86_64-unknown-linux-gnu) ;;
+              x86_64-unknown-linux-musl)
+                native_args+=(
+                  --platforms=@rules_rs//rs/platforms:x86_64-unknown-linux-musl
+                  --extra_toolchains=//:linux_x86_64_musl_tests_on_gnu_host_toolchain
+                )
+                ;;
+              *) echo "Unsupported native Linux target: $TARGET" >&2; exit 1 ;;
+            esac
+            native_args=(--config=ci-linux --build_tests_only "${native_args[@]}")
+            test_tags+=,-cross-os
+          fi
           case "$TEST_SUITE" in
             pr)
               bazel_targets=(
@@ -145,6 +172,20 @@ jobs:
                 //codex-rs/tui:tui-unit-tests
                 //codex-rs/protocol:protocol-unit-tests
                 //codex-rs/app-server-protocol:app-server-protocol-unit-tests
+              )
+              ;;
+            main)
+              bazel_targets=(
+                //codex-rs/core/...
+                //codex-rs/tui/...
+                //codex-rs/protocol/...
+                //codex-rs/app-server-protocol/...
+                //codex-rs/cli/...
+                //codex-rs/app-server/...
+                //codex-rs/exec/...
+                //codex-rs/exec-server/...
+                //codex-rs/workflows/...
+                //codex-rs/linux-sandbox/...
               )
               ;;
             full)
@@ -182,7 +223,8 @@ jobs:
             test \
             "--cache_test_results=${CACHE_TEST_RESULTS}" \
             "--local_test_jobs=${LOCAL_TEST_JOBS}" \
-            --test_tag_filters=-argument-comment-lint \
+            "--test_tag_filters=$test_tags" \
+            "${native_args[@]}" \
             --test_env=RUST_TEST_THREADS=1 \
             --test_verbose_timeout_warnings \
             --build_metadata=COMMIT_SHA=${GITHUB_SHA} \
@@ -194,13 +236,13 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
-          name: bazel-execution-logs-test-${{ inputs.target }}-${{ inputs.test_partition }}
+          name: bazel-execution-logs-test-${{ inputs.target }}-${{ inputs.test_partition }}${{ inputs.test_suite == 'pr' && format('-{0}-slots', inputs.local_test_jobs) || '' }}
           path: ${{ runner.temp }}/bazel-execution-logs
           if-no-files-found: ignore
 
       # Main/manual runs use one cache writer per platform; PRs/tags restore only.
       - name: Save bazel repository cache
-        if: always() && !cancelled() && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && steps.prepare_bazel.outputs.repository-cache-hit != 'true' && (inputs.test_partition == 'all' || inputs.test_partition == 'rest')
+        if: always() && !cancelled() && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && steps.prepare_bazel.outputs.repository-cache-hit != 'true' && (inputs.test_partition == 'all' || inputs.test_partition == 'rest') && (inputs.test_suite != 'pr' || inputs.cache_test_results)
         continue-on-error: true
         uses: actions/cache/save@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
         with:

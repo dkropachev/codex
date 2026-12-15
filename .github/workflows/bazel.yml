@@ -6,6 +6,10 @@ name: Bazel
 on:
   workflow_call:
     inputs:
+      native_linux_only:
+        required: false
+        default: false
+        type: boolean
       uncached_tests:
         required: false
         default: false
@@ -29,92 +33,20 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: macos-15
-            target: aarch64-apple-darwin
-            partition: cli
-          - runner: macos-15
-            target: aarch64-apple-darwin
-            partition: execution
-          - runner: macos-15
-            target: aarch64-apple-darwin
-            partition: extensions
-          - runner: macos-15
-            target: aarch64-apple-darwin
-            partition: core
-          - runner: macos-15
-            target: aarch64-apple-darwin
-            partition: app-server
-          - runner: macos-15
-            target: aarch64-apple-darwin
-            partition: rest
-          - runner: macos-15
-            target: x86_64-apple-darwin
-            partition: cli
-          - runner: macos-15
-            target: x86_64-apple-darwin
-            partition: execution
-          - runner: macos-15
-            target: x86_64-apple-darwin
-            partition: extensions
-          - runner: macos-15
-            target: x86_64-apple-darwin
-            partition: core
-          - runner: macos-15
-            target: x86_64-apple-darwin
-            partition: app-server
-          - runner: macos-15
-            target: x86_64-apple-darwin
-            partition: rest
-          - runner: ubuntu-24.04
-            target: x86_64-unknown-linux-gnu
-            partition: cli
-          - runner: ubuntu-24.04
-            target: x86_64-unknown-linux-gnu
-            partition: execution
-          - runner: ubuntu-24.04
-            target: x86_64-unknown-linux-gnu
-            partition: extensions
-          - runner: ubuntu-24.04
-            target: x86_64-unknown-linux-gnu
-            partition: core
-          - runner: ubuntu-24.04
-            target: x86_64-unknown-linux-gnu
-            partition: app-server
-          - runner: ubuntu-24.04
-            target: x86_64-unknown-linux-gnu
-            partition: rest
-          - runner: ubuntu-24.04
-            target: x86_64-unknown-linux-musl
-            partition: cli
-          - runner: ubuntu-24.04
-            target: x86_64-unknown-linux-musl
-            partition: execution
-          - runner: ubuntu-24.04
-            target: x86_64-unknown-linux-musl
-            partition: extensions
-          - runner: ubuntu-24.04
-            target: x86_64-unknown-linux-musl
-            partition: core
-          - runner: ubuntu-24.04
-            target: x86_64-unknown-linux-musl
-            partition: app-server
-          - runner: ubuntu-24.04
-            target: x86_64-unknown-linux-musl
-            partition: rest
-          - runner: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
-            local_test_jobs: 4
-          - runner: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-musl
-            local_test_jobs: 4
+        target: ${{ fromJSON(inputs.native_linux_only && '["x86_64-unknown-linux-gnu","x86_64-unknown-linux-musl"]' || '["x86_64-unknown-linux-gnu","x86_64-unknown-linux-musl","aarch64-unknown-linux-gnu","aarch64-unknown-linux-musl","x86_64-apple-darwin","aarch64-apple-darwin"]') }}
+        partition: [cli, execution, extensions, core, app-server, rest]
+        exclude:
+          - target: aarch64-unknown-linux-gnu
+          - target: aarch64-unknown-linux-musl
+        include: ${{ fromJSON(inputs.native_linux_only && '[]' || '[{"target":"aarch64-unknown-linux-gnu","partition":"all"},{"target":"aarch64-unknown-linux-musl","partition":"all"}]') }}
     uses: ./.github/workflows/platform-bazel-tests.yml
     with:
-      runner: ${{ matrix.runner }}
+      runner: ${{ endsWith(matrix.target, '-apple-darwin') && 'macos-15' || (startsWith(matrix.target, 'aarch64-') && 'ubuntu-24.04-arm' || 'ubuntu-24.04') }}
       target: ${{ matrix.target }}
       test_partition: ${{ matrix.partition || 'all' }}
       cache_test_results: ${{ !inputs.uncached_tests }}
-      local_test_jobs: ${{ matrix.local_test_jobs || 2 }}
+      local_test_jobs: ${{ matrix.partition == 'all' && 4 || 2 }}
+      native_linux_only: ${{ inputs.native_linux_only || false }}
     secrets: inherit
 
   clippy:
@@ -122,14 +54,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # Match the Linux and macOS paths exercised by the Bazel test job.
-          - os: ubuntu-24.04
-            target: x86_64-unknown-linux-gnu
-          - os: macos-15
-            target: aarch64-apple-darwin
+        os: ${{ fromJSON(inputs.native_linux_only && '["ubuntu-24.04"]' || '["ubuntu-24.04","macos-15"]') }}
+    env:
+      RUST_TARGET: ${{ matrix.os == 'ubuntu-24.04' && 'x86_64-unknown-linux-gnu' || 'aarch64-apple-darwin' }}
     runs-on: ${{ matrix.os }}
-    name: Bazel clippy on ${{ matrix.os }} for ${{ matrix.target }}
+    name: Bazel clippy on ${{ matrix.os }}
     environment:
       name: bazel
       deployment: false
@@ -143,7 +72,7 @@ jobs:
         id: prepare_bazel
         uses: ./.github/actions/prepare-bazel-ci
         with:
-          target: ${{ matrix.target }}
+          target: ${{ env.RUST_TARGET }}
           cache-scope: bazel-${{ github.job }}
 
       - name: Prepare native Windows audio dependencies
@@ -187,7 +116,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
-          name: bazel-execution-logs-clippy-${{ matrix.target }}
+          name: bazel-execution-logs-clippy-${{ env.RUST_TARGET }}
           path: ${{ runner.temp }}/bazel-execution-logs
           if-no-files-found: ignore
 
@@ -210,13 +139,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-24.04
-            target: x86_64-unknown-linux-gnu
-          - os: macos-15
-            target: aarch64-apple-darwin
+        os: ${{ fromJSON(inputs.native_linux_only && '["ubuntu-24.04"]' || '["ubuntu-24.04","macos-15"]') }}
+    env:
+      RUST_TARGET: ${{ matrix.os == 'ubuntu-24.04' && 'x86_64-unknown-linux-gnu' || 'aarch64-apple-darwin' }}
     runs-on: ${{ matrix.os }}
-    name: Verify release build on ${{ matrix.os }} for ${{ matrix.target }}
+    name: Verify release build on ${{ matrix.os }}
     environment:
       name: bazel
       deployment: false
@@ -230,7 +157,7 @@ jobs:
         id: prepare_bazel
         uses: ./.github/actions/prepare-bazel-ci
         with:
-          target: ${{ matrix.target }}
+          target: ${{ env.RUST_TARGET }}
           cache-scope: bazel-${{ github.job }}
 
       - name: Prepare native Windows audio dependencies
@@ -297,7 +224,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
-          name: bazel-execution-logs-verify-release-build-${{ matrix.target }}
+          name: bazel-execution-logs-verify-release-build-${{ env.RUST_TARGET }}
           path: ${{ runner.temp }}/bazel-execution-logs
           if-no-files-found: ignore
 

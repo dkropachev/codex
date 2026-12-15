@@ -1,6 +1,6 @@
 name: pre-release-ci
 
-# Run the same validation that gates stable release tags when a PR opts in.
+# Run full native Linux validation when a PR opts in.
 on:
   workflow_dispatch:
     inputs:
@@ -20,7 +20,8 @@ jobs:
     if: ${{ (github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'pre-release-ci')) }}
     uses: ./.github/workflows/bazel.yml
     with:
-      uncached_tests: ${{ github.event_name == 'workflow_dispatch' && inputs.uncached_tests }}
+      native_linux_only: true
+      uncached_tests: ${{ github.event_name != 'workflow_dispatch' || inputs.uncached_tests }}
     secrets: inherit
 
   cargo-deny:
@@ -43,15 +44,53 @@ jobs:
     uses: ./.github/workflows/sdk.yml
     secrets: inherit
 
-  windows-smoke-tests:
-    if: ${{ (github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'pre-release-ci')) }}
-    uses: ./.github/workflows/windows-release-smoke.yml
-    secrets: inherit
+  hosted-runtime:
+    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'pre-release-ci') }}
+    name: Hosted workflow runtime and benchmark smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: codex-rs
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-ci
+      - uses: dtolnay/rust-toolchain@d124f86f28ff42855784ff3319f48ac182c248f8 # 1.99.1
+      - name: Install Linux sandbox build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libcap-dev bubblewrap
+      - uses: taiki-e/install-action@44c6d64aa62cd779e873306675c7a58e86d6d532 # v2.62.49
+        with:
+          tool: nextest
+          version: 0.9.103
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.3.14
+      - name: Test hosted workflow runtime
+        run: |
+          cargo build -p codex-linux-sandbox --bin codex-linux-sandbox
+          mkdir -p "${CARGO_TARGET_DIR}/debug/codex-resources"
+          cp "$(command -v bwrap)" "${CARGO_TARGET_DIR}/debug/codex-resources/bwrap"
+          bwrap --unshare-user --uid 0 --gid 0 --ro-bind / / -- /bin/true
+          CODEX_WORKFLOW_TEST_SANDBOX="${CARGO_TARGET_DIR}/debug/codex-linux-sandbox" just workflow-runtime-test
+      - uses: taiki-e/install-action@44c6d64aa62cd779e873306675c7a58e86d6d532 # v2.62.49
+        with:
+          tool: cargo-shear@1.11.2
+      - name: Check for unused Cargo dependencies
+        run: cargo shear --deny-warnings
+      - name: Rust benchmark smoke test
+        run: just bench-smoke
+      - name: Check for a clean worktree
+        if: always() && !cancelled()
+        uses: ./.github/actions/check-clean-worktree
 
   packages:
     if: ${{ (github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'pre-release-ci')) }}
-    name: Package ${{ matrix.target }}
-    runs-on: ${{ matrix.runner }}
+    name: Package Linux x86_64 musl
+    runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
       CODEX_REPO_ROOT: ${{ github.workspace }}
@@ -60,18 +99,6 @@ jobs:
       CARGO_PROFILE_RELEASE_DEBUG: "0"
       CARGO_PROFILE_RELEASE_INCREMENTAL: "false"
       CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: "off"
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: ubuntu-24.04
-            target: x86_64-unknown-linux-musl
-          - runner: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-musl
-          - runner: macos-15
-            target: x86_64-apple-darwin
-          - runner: macos-15
-            target: aarch64-apple-darwin
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -87,14 +114,14 @@ jobs:
 
       - uses: ./.github/actions/build-fork-release
         with:
-          target: ${{ matrix.target }}
+          target: x86_64-unknown-linux-musl
           version: ${{ steps.version.outputs.version }}
 
       - name: Upload dry-run packages
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
-          name: fork-release-package-${{ matrix.target }}
-          path: dist/${{ matrix.target }}/
+          name: fork-release-package-x86_64-unknown-linux-musl
+          path: dist/x86_64-unknown-linux-musl/
           if-no-files-found: error
 
   results:
@@ -105,7 +132,7 @@ jobs:
       - codespell
       - repo-checks
       - sdk
-      - windows-smoke-tests
+      - hosted-runtime
       - packages
     if: ${{ always() && (github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'pre-release-ci')) }}
     runs-on: ubuntu-24.04

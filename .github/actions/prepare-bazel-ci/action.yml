@@ -17,6 +17,9 @@ outputs:
   repository-cache-hit:
     description: Whether the Bazel repository cache restore found an exact key match.
     value: ${{ steps.cache_bazel_repository_restore.outputs.cache-hit }}
+  repository-cache-matched-key:
+    description: Key of the restored Bazel repository cache, including prefix matches.
+    value: ${{ steps.cache_bazel_repository_restore.outputs.cache-matched-key }}
 
 runs:
   using: composite
