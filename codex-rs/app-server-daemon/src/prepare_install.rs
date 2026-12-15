@@ -121,7 +121,7 @@ pub(super) async fn prepare_from_package(
         }
     }
     anyhow::ensure!(
-        mode == InstallMode::Replace || (previous_link.is_none() && !installed),
+        mode != InstallMode::Missing || (previous_link.is_none() && !installed),
         "daemon selection changed; retry the command"
     );
     let source = source.context(
