@@ -33,6 +33,11 @@ SDK tests.
 The Linux x86_64 musl package is built, smoke-tested, and uploaded to Actions.
 `Pre-release CI results` requires every job to succeed.
 
+Dispatch `prerelease-ci.yml` with `suite=hosted-runtime-batched` or
+`suite=hosted-runtime-serial` to run only the hosted Linux workflow tests.
+Dispatch both modes on the same ref to compare the `Test hosted workflow
+runtime` step and confirm the selected tests pass.
+
 ## CI pilot
 
 1. Confirm automatic `pull_request` runs on the fork. Use actual PRs to verify
