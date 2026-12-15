@@ -1,20 +1,8 @@
 name: Windows release smoke
 
-# Run on workflow changes so both hosted Windows runners are proven before a tag.
 on:
   workflow_call:
   workflow_dispatch:
-  # Release tags can restore default-branch caches, but not another tag's cache.
-  push:
-    branches: [main]
-    paths:
-      - codex-rs/**
-      - .github/workflows/windows-release-smoke.yml
-  pull_request:
-    paths:
-      - codex-rs/workflows/**
-      - .github/workflows/windows-release-smoke.yml
-      - .github/workflows/fork-rust-release.yml
 
 jobs:
   test:

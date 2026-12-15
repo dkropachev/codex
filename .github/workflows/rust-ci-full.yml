@@ -3,8 +3,7 @@ on:
   workflow_call:
   push:
     branches:
-      # Main pushes enter through postmerge-ci. Keep this opt-in branch trigger
-      # for developers who want the full suite before merging.
+      # Fork main pushes use the native postmerge workflow.
       - main
       - "forked-rust-v*"
       - "**full-ci**"
@@ -126,6 +125,7 @@ jobs:
 
   # --- CI to validate on different os/targets --------------------------------
   cargo_voice_inputs:
+    if: github.repository == 'openai/codex' || github.event_name == 'workflow_dispatch'
     name: Cargo voice inputs - ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
     environment:
@@ -582,7 +582,7 @@ jobs:
         tests_windows_x64,
         tests_windows_arm64,
       ]
-    if: ${{ always() }}
+    if: ${{ always() && (github.repository == 'openai/codex' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-24.04
     permissions: {}
     steps:

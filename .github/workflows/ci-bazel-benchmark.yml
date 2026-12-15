@@ -1,0 +1,24 @@
+name: Bazel PR slot benchmark
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    name: Bazel PR benchmark (${{ matrix.slots }} slots)
+    strategy:
+      fail-fast: false
+      matrix:
+        slots: [2, 4]
+    uses: ./.github/workflows/platform-bazel-tests.yml
+    with:
+      runner: ubuntu-24.04
+      target: x86_64-unknown-linux-gnu
+      test_suite: pr
+      native_linux_only: true
+      cache_test_results: false
+      local_test_jobs: ${{ matrix.slots }}
+    secrets: inherit
