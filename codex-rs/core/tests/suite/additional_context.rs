@@ -913,6 +913,9 @@ async fn additional_context_values_are_truncated_before_model_input(
         window_detail.repeat(4_000)
     );
     let long_source_key = "document_reference_".repeat(40);
+    let escaped_source_key = format!("{}\t", "\u{0001}".repeat(511));
+    let escaped_source_start = format!("<{escaped_source_key}>");
+    let escaped_source_end = format!("</{escaped_source_key}>");
     let untruncated_browser_fragment =
         format!("<external_browser_info>{long_browser_value}</external_browser_info>");
     let untruncated_automation_fragment =
@@ -946,6 +949,13 @@ async fn additional_context_values_are_truncated_before_model_input(
                         AdditionalContextKind::Application,
                     ),
                 ),
+                (
+                    escaped_source_key,
+                    AdditionalContextEntry::new(
+                        format!("{}Z", "\u{0001}".repeat(128)),
+                        AdditionalContextKind::Application,
+                    ),
+                ),
             ])),
         )
         .await?;
@@ -963,10 +973,11 @@ async fn additional_context_values_are_truncated_before_model_input(
                 text.starts_with("<automation_info>")
                     || text.starts_with("<external_browser_info>")
                     || text.contains(">release summary</")
+                    || text.starts_with(&escaped_source_start)
             }) || (item["type"] == "function_call_output" && item["name"] == "browser_info")
         })
         .collect::<Vec<_>>();
-    assert_eq!(context_items.len(), 3);
+    assert_eq!(context_items.len(), 4);
     for item in context_items {
         assert!(serde_json::to_vec(&item)?.len() <= MAX_EXPECTED_EXTERNAL_CONTEXT_ITEM_BYTES);
     }
@@ -978,6 +989,13 @@ async fn additional_context_values_are_truncated_before_model_input(
     let (label, _) = long_source.split_once('>').expect("document context tag");
     assert!(label.len() < long_source_key.len());
     assert!(long_source.ends_with(&format!("</{}>", &label[1..])));
+    let escaped_source = request
+        .message_input_texts("developer")
+        .into_iter()
+        .find(|text| text.starts_with(&escaped_source_start))
+        .expect("retained escaped source context");
+    assert!(escaped_source.contains("tokens truncated"));
+    assert!(escaped_source.ends_with(&format!("Z{escaped_source_end}")));
     let developer_texts = request
         .message_input_texts("developer")
         .into_iter()

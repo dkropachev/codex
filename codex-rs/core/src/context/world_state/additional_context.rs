@@ -271,14 +271,20 @@ fn render_bounded_entry<'a>(
     }
 
     let marker = "…tokens truncated…";
-    let mut upper = budget.min(entry.value.len());
+    let mut upper = budget.min(entry.value.len() - 1);
     let value = truncate_middle_with_marker(&entry.value, upper, marker);
     if fits(&value) {
         let item = render(&value);
         return (Cow::Owned(value), item);
     }
 
-    let mut lower = 0;
+    // Once the marker fits, search only candidates that include it. A prefix
+    // below the marker threshold can take more space after JSON escaping.
+    let mut lower = if marker.len() <= upper {
+        marker.len()
+    } else {
+        0
+    };
     while lower < upper {
         let middle = lower + (upper - lower).div_ceil(/*rhs*/ 2);
         let value = truncate_middle_with_marker(&entry.value, middle, marker);

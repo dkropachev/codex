@@ -1198,14 +1198,22 @@ async fn additional_context_survives_compaction(remote: bool) -> Result<()> {
         .find(|text| text.starts_with("<app>"))
         .expect("application context in the first request");
     assert!(initial_app_message.contains("tokens truncated"));
-    let app_messages = follow_up
-        .message_input_texts("developer")
-        .into_iter()
-        .filter(|text| text.starts_with("<app>"))
-        .collect::<Vec<_>>();
-    assert_eq!(app_messages, [initial_app_message]);
-    // The context belongs to the compacted window, before the preserved second prompt.
     let input = follow_up.input();
+    let app_items = input
+        .iter()
+        .filter(|item| {
+            item["role"] == "developer"
+                && item["content"][0]["text"]
+                    .as_str()
+                    .is_some_and(|text| text.starts_with("<app>"))
+        })
+        .collect::<Vec<_>>();
+    let [app_item] = app_items.as_slice() else {
+        panic!("expected one retained application context item");
+    };
+    assert_eq!(app_item["content"][0]["text"], initial_app_message);
+    assert!(serde_json::to_vec(app_item)?.len() <= 10_000);
+    // The context belongs to the compacted window, before the preserved second prompt.
     let second_prompt = input
         .iter()
         .position(|item| item["content"][0]["text"] == "second")
