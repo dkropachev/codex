@@ -108,6 +108,15 @@ pub(crate) async fn run_codex_thread_interactive(
     } else {
         Arc::clone(&parent_session.services.extensions)
     };
+    if config.guardian_model_provider.is_some()
+        && Arc::ptr_eq(&auth_manager, &parent_session.services.auth_manager)
+        && let Some(context) = parent_session
+            .services
+            .thread_extension_data
+            .get::<crate::guardian::GuardianInferenceContext>()
+    {
+        thread_extension_init.insert((*context).clone());
+    }
     let spawn_result = Box::pin(Session::spawn(SessionSpawnArgs {
         attached_thread: false,
         startup: Some(Arc::clone(&startup)),

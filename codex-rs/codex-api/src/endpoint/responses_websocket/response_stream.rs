@@ -217,7 +217,7 @@ struct InterruptAcknowledgement {
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn run_websocket_response_stream(
+pub(super) async fn run_websocket_response_stream(
     ws_stream: &mut WsStream,
     tx_event: mpsc::Sender<std::result::Result<ResponseEvent, ApiError>>,
     request_text: WsRequestText,
@@ -238,14 +238,14 @@ async fn run_websocket_response_stream(
         // No request reached the backend, so this socket is still reusable.
         return Ok(());
     }
-    send_websocket_request(
-        ws_stream,
-        request_text,
-        idle_timeout,
-        telemetry.as_ref(),
-        timing_log_context.connection_reused,
-    )
-    .await?;
+    let mut send_outcome = ws_stream
+        .send_create(
+            request_text,
+            idle_timeout,
+            telemetry.as_deref(),
+            timing_log_context.connection_reused,
+        )
+        .await?;
 
     // A response owns its interrupt, and create must be sent before interrupt.
     let mut interrupt_request = interrupt.clone().fuse();
@@ -259,27 +259,31 @@ async fn run_websocket_response_stream(
             response = tokio::time::timeout(idle_timeout, ws_stream.next()) => {
                 response.map_err(|_| ApiError::Stream("idle timeout waiting for websocket".into()))
             }
-            request = &mut interrupt_request, if response_id.is_some() => {
-                interruption = Some(request);
-                send_websocket_request(
-                    ws_stream,
-                    WsRequestText {
-                        text: serde_json::json!({
-                            "type": "response.interrupt",
-                            "response_id": response_id,
-                            "mode": "discard_partial_items",
-                        }).to_string().into(),
-                        private: false,
-                    },
-                    idle_timeout,
-                    /*telemetry*/ None,
-                    timing_log_context.connection_reused,
-                )
-                .await?;
-                awaiting_interrupt_ack = matches!(request, ResponseInterrupt::Cancel { .. });
+            request = &mut interrupt_request, if response_id.is_some() && matches!(send_outcome, WsSendOutcome::Flushed) => {
+                let command = WsRequestText {
+                    text: serde_json::json!({
+                        "type": "response.interrupt",
+                        "response_id": response_id,
+                        "mode": "discard_partial_items",
+                    }).to_string().into(),
+                    private: false,
+                };
+                let mut send = ws_stream.queue_request(command, idle_timeout).await?;
+                send_outcome = WsSendOutcome::receive(&mut send).await?;
+                if !matches!(send_outcome, WsSendOutcome::NotStarted(_)) {
+                    interruption = Some(request);
+                    awaiting_interrupt_ack = matches!(request, ResponseInterrupt::Cancel { .. });
+                }
                 continue;
             }
         };
+        // A failed send retires the pump. Process replies until its queue runs dry.
+        if matches!(response, Ok(None))
+            && let WsSendOutcome::NotStarted(error) | WsSendOutcome::Interrupted(error) =
+                send_outcome
+        {
+            return Err(error);
+        }
         let poll_duration = poll_start.elapsed();
         if let Some(telemetry) = &telemetry
             && is_websocket_receive_failure(&response)
@@ -321,7 +325,7 @@ async fn run_websocket_response_stream(
                 let event = match event {
                     Ok(event) => event,
                     Err(err) => {
-                        debug!(target: "codex_api::endpoint::responses_websocket", "failed to parse websocket event: {err}, data: {text}");
+                        debug!("failed to parse websocket event: {err}, data: {text}");
                         continue;
                     }
                 };
@@ -421,22 +425,7 @@ async fn run_websocket_response_stream(
                         return Err(error.into_api_error());
                     }
                 }
-                if completion.is_some() {
-                    if awaiting_interrupt_ack {
-                        continue;
-                    }
-                    if matches!(
-                        interrupt.clone().now_or_never(),
-                        Some(ResponseInterrupt::Cancel { .. })
-                    ) {
-                        break;
-                    }
-                    // Ordinary responses deliver completion before releasing the socket.
-                    // Preserve it if cancellation wins while delivery is backpressured.
-                    let permit = tx_event.reserve().await;
-                    if let (Ok(permit), Some(event)) = (permit, completion.take()) {
-                        permit.send(Ok(event));
-                    }
+                if completion.is_some() && !awaiting_interrupt_ack {
                     break;
                 }
             }
@@ -456,6 +445,19 @@ async fn run_websocket_response_stream(
         }
     }
 
+    send_outcome.into_result()?;
+    if matches!(
+        interrupt.clone().now_or_never(),
+        Some(ResponseInterrupt::Cancel { .. })
+    ) {
+        return Ok(());
+    }
+    // Ordinary responses deliver completion before releasing the socket.
+    // Preserve it if cancellation wins while delivery is backpressured.
+    let permit = tx_event.reserve().await;
+    if let (Ok(permit), Some(event)) = (permit, completion.take()) {
+        permit.send(Ok(event));
+    }
     Ok(())
 }
 
@@ -470,38 +472,6 @@ fn safety_buffering_for_event(
         *treatment = updated_treatment;
     }
     event.safety_buffering(treatment)
-}
-
-async fn send_websocket_request(
-    ws_stream: &mut WsStream,
-    request_text: WsRequestText,
-    idle_timeout: Duration,
-    telemetry: Option<&Arc<dyn WebsocketTelemetry>>,
-    connection_reused: bool,
-) -> Result<(), ApiError> {
-    if ws_stream
-        .max_message_bytes
-        .is_some_and(|limit| request_text.text.len() > limit)
-    {
-        return Err(ApiError::WebsocketMessageTooLarge);
-    }
-    let request_start = Instant::now();
-    let result = tokio::time::timeout(idle_timeout, ws_stream.send(request_text))
-        .await
-        .map_err(|_| ApiError::Stream("idle timeout sending websocket request".into()))
-        .and_then(|result| result.map_err(map_ws_stream_error));
-
-    if let Some(t) = telemetry.as_ref() {
-        t.on_ws_request(
-            request_start.elapsed(),
-            result.as_ref().err(),
-            connection_reused,
-        );
-    }
-
-    result?;
-
-    Ok(())
 }
 
 #[cfg(test)]

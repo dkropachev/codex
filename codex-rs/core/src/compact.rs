@@ -723,12 +723,20 @@ fn build_compacted_history_with_limit(
         items,
         audio_durations,
         ResponseItemEnvelope::is_always_retained,
+        /*window_features*/ None,
     );
     if max_tokens > 0 {
         let mut remaining = max_tokens;
         for (position, message) in annotated_user_messages(items).rev() {
             if remaining == 0 {
                 break;
+            }
+            let source = &items[position];
+            // Keep rejected explicit pins out of the ordinary user-message budget.
+            if selected.contains_key(&position)
+                || (source.is_always_retained() && source.has_explicit_retention_pin())
+            {
+                continue;
             }
             let tokens = approx_token_count(&message.message);
             let ResponseItem::Message {
@@ -740,10 +748,6 @@ fn build_compacted_history_with_limit(
             else {
                 continue;
             };
-            if selected.contains_key(&position) {
-                remaining = remaining.saturating_sub(tokens);
-                continue;
-            }
             let mut harness_metadata = message.harness_metadata.cloned();
             let preserve_content = tokens <= remaining
                 && content

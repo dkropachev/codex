@@ -28,9 +28,8 @@ Scenario: Individually bounded retained outputs exceed the shared 64K-token budg
     <MODEL_INSTRUCTIONS>
 03:message/developer:
     <MODEL_INSTRUCTIONS>
-04:message/developer[2]:
-    [01] <PERMISSIONS_INSTRUCTIONS>
-    [02] <COLLABORATION_MODE>
+04:message/developer:
+    <PERMISSIONS_INSTRUCTIONS>
 05:message/developer:
     <MULTI_AGENT_ROLE>
 06:message/developer:
@@ -109,9 +108,8 @@ Scenario: Individually bounded retained outputs exceed the shared 64K-token budg
 08:function_call_output/codex_app.task_details:Task detail 5: Investigate the failing tests carefully. Investigate the failing tests carefully. Investi...s carefully. Investigate the failing tests carefully. [hash=2ec26696ed1d3f7a]
 09:function_call_output/codex_app.task_details:Task detail 6: Investigate the failing tests carefully. Investigate the failing tests carefully. Investi...s carefully. Investigate the failing tests carefully. [hash=029e2e3c487ba8e1]
 10:function_call_output/codex_app.task_details:Task detail 7: Investigate the failing tests carefully. Investigate the failing tests carefully. Investi...s carefully. Investigate the failing tests carefully. [hash=54822422ce8aa65c]
-11:message/developer[2]:
-    [01] <PERMISSIONS_INSTRUCTIONS>
-    [02] <COLLABORATION_MODE>
+11:message/developer:
+    <PERMISSIONS_INSTRUCTIONS>
 12:message/developer:
     <MULTI_AGENT_ROLE>
 13:message/developer:

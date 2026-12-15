@@ -15,6 +15,7 @@ use crate::session::session::Session;
 use crate::session::turn_context::TurnContext;
 use crate::tools::context::AbortedToolOutput;
 use crate::tools::context::FunctionToolOutput;
+use crate::tools::context::ToolCallSource;
 use crate::tools::context::ToolCallState;
 use crate::tools::context::ToolEnvironments;
 use crate::tools::context::ToolInvocation;
@@ -601,6 +602,21 @@ impl ToolRegistry {
         self.tools.values_mut()
     }
 
+    pub(crate) fn indirect_namespace_prefixes<'a>(
+        &self,
+        prefixes: Option<&'a codex_protocol::openai_models::IndirectDescriptionPrefixes>,
+    ) -> Result<
+        codex_tools::IndirectNamespacePrefixes<'a>,
+        codex_tools::IndirectNamespacePrefixConflict,
+    > {
+        let builtin_tools = self
+            .tools
+            .iter()
+            .filter(|(_, tool)| !tool.runtime.is_third_party_tool())
+            .map(|(name, _)| name);
+        codex_tools::IndirectNamespacePrefixes::new(prefixes, self.mcp_namespaces(), builtin_tools)
+    }
+
     /// Returns configured MCP server names and their registered callable namespaces.
     pub(crate) fn mcp_namespaces(&self) -> impl Iterator<Item = (&str, &str)> {
         self.tools.iter().filter_map(|(name, tool)| {
@@ -861,6 +877,44 @@ impl ToolRegistry {
                 Some(Arc::new(assessment));
         }
 
+        if tracing::event_enabled!(
+            target: "codex_otel.log_only",
+            tracing::Level::INFO,
+            message,
+            event.name,
+            stage,
+            thread_id,
+            turn_id,
+            call_id,
+            model,
+            guardian_context_mode,
+            scope,
+            probe_review
+        ) {
+            let guardian_review_mode = invocation.session.guardian_review_mode().await;
+            tracing::event!(
+                target: "codex_otel.log_only",
+                tracing::Level::INFO,
+                event.name = "codex.guardian_probe_comparison",
+                stage = "tool",
+                thread_id = %invocation.session.thread_id,
+                turn_id = %invocation.turn.sub_id,
+                call_id = %invocation.call_id,
+                model = %invocation.step_context.settings.model_info.slug,
+                guardian_context_mode = guardian_review_mode.as_str(),
+                scope = match invocation.source {
+                    ToolCallSource::Direct | ToolCallSource::DirectPlaintextMessage => "tool_item",
+                    ToolCallSource::CodeMode { .. } => "enclosing_item",
+                },
+                probe_review = match invocation.step_context.guardian_probe {
+                    Some(true) => "required",
+                    Some(false) => "not_required",
+                    None => "not_reported",
+                },
+                "Guardian probe comparison"
+            );
+        }
+
         if registered_tool.native_review == NativeReview::Required
             && let Err(err) = super::review_native_tool_call(&invocation).await
         {
@@ -929,7 +983,7 @@ impl ToolRegistry {
 
         let log_payload = tool_log_payload(&invocation.payload, &invocation.source);
 
-        let result = otel
+        let mut result = otel
             .log_tool_result_with_tags(
                 &tool_name,
                 &call_id_owned,
@@ -959,9 +1013,9 @@ impl ToolRegistry {
         emit_metric_for_tool_read(&invocation, success);
         let post_tool_use_payload = if success {
             result
-                .as_ref()
+                .as_mut()
                 .ok()
-                .and_then(|result| result.post_tool_use_payload.clone())
+                .and_then(|result| result.post_tool_use_payload.take())
         } else {
             None
         };
@@ -1080,7 +1134,11 @@ async fn handle_any_tool(
         result: output,
         post_tool_use_payload,
     };
-    super::user_messaging::capture_delivery(&result, call_state);
+    super::user_messaging::capture_delivery(
+        &result,
+        call_state,
+        invocation.turn.config.guardian_context_budgeting(),
+    );
     if result.result.contains_external_context()
         && invocation.turn.config.memories.disable_on_external_context
     {
@@ -1137,6 +1195,7 @@ pub(crate) async fn apply_pre_tool_use(
                 .map_err(PreToolUseError::Failed)?;
             if updated.payload != invocation.payload {
                 Arc::make_mut(&mut updated.step_context).serving_assessment = None;
+                Arc::make_mut(&mut updated.step_context).guardian_probe = None;
             }
             *invocation = updated;
             Ok(())

@@ -1,6 +1,6 @@
 ---
 source: core/tests/suite/scenarios.rs
-assertion_line: 2324
+assertion_line: 2429
 expression: "context_snapshot::format_context_snapshot(\"Astra reads Cloud instructions, discovers an omitted deployment installation, and reads its instructions from env-04.\",\n&bodies.iter().map(SnapshotEntry::body).collect::<Vec<_>>(),\n&ContextSnapshotOptions::default().rewrite_known_segments(),)"
 ---
 Scenario: Astra reads Cloud instructions, discovers an omitted deployment installation, and reads its instructions from env-04.
@@ -28,10 +28,9 @@ Scenario: Astra reads Cloud instructions, discovers an omitted deployment instal
     <MODEL_INSTRUCTIONS>
 03:message/developer:
     <MODEL_INSTRUCTIONS>
-04:message/developer[3]:
+04:message/developer[2]:
     [01] <PERMISSIONS_INSTRUCTIONS>
-    [02] <COLLABORATION_MODE>
-    [03] <SKILLS_INSTRUCTIONS>
+    [02] <SKILLS_INSTRUCTIONS>
 05:message/developer:
     <MULTI_AGENT_ROLE>
 06:message/developer:

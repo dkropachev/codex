@@ -10,20 +10,27 @@ use pretty_assertions::assert_eq;
 
 use super::GuardianV2ScoreProgress;
 
-pub(in crate::async_scorer) fn cached_score(store: &ExtensionData) -> Option<SecurityRiskScore> {
-    let progress = store
+fn score_progress(store: &ExtensionData) -> Option<Arc<GuardianV2ScoreProgress>> {
+    store
         .get::<std::sync::Mutex<Arc<ConversationBackend>>>()
         .map(|owner| Arc::clone(&owner.lock().unwrap().progress))
-        .or_else(|| store.get::<GuardianV2ScoreProgress>())?;
+        .or_else(|| {
+            store
+                .get::<ConversationBackend>()
+                .map(|backend| Arc::clone(&backend.progress))
+        })
+        .or_else(|| store.get::<GuardianV2ScoreProgress>())
+}
+
+pub(in crate::async_scorer) fn cached_score(store: &ExtensionData) -> Option<SecurityRiskScore> {
+    let progress = score_progress(store)?;
     let state = progress.state.lock().unwrap();
     state.score.clone()
 }
 
 // Replace only the score so fixtures can exercise authorization and coverage independently.
 pub(in crate::async_scorer) fn set_cached_score(store: &ExtensionData, score: SecurityRiskScore) {
-    let progress = store
-        .get::<std::sync::Mutex<Arc<ConversationBackend>>>()
-        .map(|owner| Arc::clone(&owner.lock().unwrap().progress))
+    let progress = score_progress(store)
         .unwrap_or_else(|| store.get_or_init(GuardianV2ScoreProgress::default));
     progress.state.lock().unwrap().score = Some(score);
 }

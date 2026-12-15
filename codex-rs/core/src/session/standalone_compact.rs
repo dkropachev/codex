@@ -16,9 +16,19 @@ mod tests;
 pub(super) async fn run(session: &Arc<Session>, submission_id: String) {
     let _turn_start_guard = session.acquire_turn_start_lock().await;
     session.abort_all_tasks(TurnAbortReason::Replaced).await;
-    let turn_context = session
-        .new_turn_with_default_settings(submission_id, Default::default())
-        .await;
+    let turn_context = if session.enabled(codex_features::Feature::TokenBudget) {
+        session
+            .new_turn_with_default_settings(submission_id, Default::default())
+            .await
+    } else {
+        let Ok((turn_context, _)) = session
+            .new_turn_with_sub_id(submission_id, Default::default(), Default::default())
+            .await
+        else {
+            return;
+        };
+        turn_context
+    };
     session
         .spawn_task(
             turn_context,

@@ -2,12 +2,17 @@
 //! This snapshot is in memory only; transcript durability remains part of turn completion.
 
 use super::session::Session;
+use crate::context::GuardianContextMode;
 use codex_history::CompactedItem;
 use codex_history::RolloutItem;
 use codex_protocol::protocol::EventMsg;
 use codex_protocol::protocol::TokenCountEvent;
 
 impl Session {
+    pub(crate) async fn guardian_review_mode(&self) -> GuardianContextMode {
+        self.state.lock().await.history.guardian_review_mode()
+    }
+
     pub(crate) async fn guardian_fork_history(&self) -> Vec<RolloutItem> {
         let state = self.state.lock().await;
         let history = &state.history;

@@ -6,9 +6,9 @@ use codex_protocol::models::ContentItem;
 use codex_protocol::models::ContentItemKind;
 use codex_protocol::models::ResponseItem;
 use codex_protocol::models::input_text;
+use codex_thread_context_ids::RequestIds;
 use codex_utils_string::serialized_json_bytes;
 use codex_utils_string::take_bytes_at_char_boundary;
-use uuid::Uuid;
 
 // Ordinary byte-oriented text tokens consume at least one UTF-8 byte. Bound the complete
 // serialized item, including escaping, IDs, metadata and framing; hidden server framing is separate.
@@ -23,29 +23,24 @@ impl BaseInstructionsFragment {
     /// Builds lossless, independently bounded messages without modifying saved history.
     pub(crate) fn into_bounded_items(
         self,
-        prefix_namespace: Uuid,
+        request_ids: &RequestIds,
     ) -> serde_json::Result<Vec<ResponseItem>> {
         let limit = MAX_INSTRUCTION_ITEM_BYTES;
-        let instruction_namespace = Uuid::new_v5(&prefix_namespace, self.0.as_bytes());
         let mut complete = ContextualUserFragment::into(self.clone());
-        complete.set_id(Some(ResponseItemId::with_suffix(
-            "msg",
-            instruction_namespace,
-        )));
+        complete.set_id(Some(request_ids.id_by_content("msg", self.0.as_bytes())));
         if serialized_json_bytes(&complete)? <= limit {
             return Ok(vec![complete]);
         }
 
         // Version split policies independently of the unchanged whole-item identity above.
-        let instruction_namespace = Uuid::new_v5(&instruction_namespace, b"serialized-010000-v1");
+        let split_ids = request_ids
+            .derive_namespace(self.0.as_bytes())
+            .derive_namespace(b"serialized-010000-v1");
         let mut items = Vec::new();
         let mut remaining = self.0.as_str();
         let mut part = 1_u64;
         while !remaining.is_empty() {
-            let id = ResponseItemId::with_suffix(
-                "msg",
-                Uuid::new_v5(&instruction_namespace, &part.to_be_bytes()),
-            );
+            let id = split_ids.id_by_content("msg", &part.to_be_bytes());
             let make_item = |payload: &str| {
                 let mut item = ContextualUserFragment::into(BaseInstructionsPart { part, payload });
                 item.set_id(Some(id.clone()));

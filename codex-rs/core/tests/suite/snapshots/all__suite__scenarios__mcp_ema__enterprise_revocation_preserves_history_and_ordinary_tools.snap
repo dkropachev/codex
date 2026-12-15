@@ -1,6 +1,6 @@
 ---
 source: core/tests/suite/scenarios_mcp_ema.rs
-assertion_line: 764
+assertion_line: 783
 expression: "context_snapshot::format_request_history_snapshot(\"Enterprise access disappears after revocation. Prior calls remain in history and ordinary tools still work.\",\n&requests,\n&ContextSnapshotOptions::default().rewrite_known_segments().include_request_settings(),)"
 ---
 Scenario: Enterprise access disappears after revocation. Prior calls remain in history and ordinary tools still work.
@@ -52,9 +52,8 @@ Settings:
     <MODEL_INSTRUCTIONS>
 02:message/developer:
     <MODEL_INSTRUCTIONS>
-03:message/developer[2]:
-    [01] <PERMISSIONS_INSTRUCTIONS>
-    [02] <COLLABORATION_MODE>
+03:message/developer:
+    <PERMISSIONS_INSTRUCTIONS>
 04:message/developer:
     <MULTI_AGENT_ROLE>
 05:message/developer:
@@ -81,9 +80,8 @@ Settings: relative to window 1
     <MODEL_INSTRUCTIONS>
 02:message/developer:
     <MODEL_INSTRUCTIONS>
-03:message/developer[2]:
-    [01] <PERMISSIONS_INSTRUCTIONS>
-    [02] <COLLABORATION_MODE>
+03:message/developer:
+    <PERMISSIONS_INSTRUCTIONS>
 04:message/developer:
     <MULTI_AGENT_ROLE>
 05:message/developer:

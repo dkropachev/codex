@@ -71,6 +71,8 @@ use codex_protocol::protocol::TruncationPolicy;
 use codex_rollout_trace::InferenceTraceContext;
 use codex_utils_output_truncation::approx_token_count;
 use codex_utils_output_truncation::truncate_text;
+use codex_utils_string::approx_tokens_from_byte_count;
+use codex_utils_string::serialized_json_bytes;
 use futures::StreamExt;
 use tokio_util::sync::CancellationToken;
 
@@ -583,6 +585,7 @@ fn build_v2_compacted_history(
             is_retained_for_remote_compaction_v2(item, features)
                 || pending_sequence.is_some_and(|first| is_retained_pending_mail(item, first))
         },
+        ResponseItemEnvelope::is_always_retained,
         RETAINED_MESSAGE_TOKEN_BUDGET,
         image_budget,
         audio_durations,
@@ -605,14 +608,20 @@ fn build_v2_compacted_history(
     (retained, retained_image_count)
 }
 
+/// Select pins for the destination, plus configured client items on a window reset.
 pub(crate) fn retained_client_items(
     items: &[ResponseItemEnvelope],
     audio_durations: &FileAudioDurations,
-    should_retain: impl Fn(&ResponseItemEnvelope) -> bool,
+    is_pinned: fn(&ResponseItemEnvelope) -> bool,
+    window_features: Option<&Features>,
 ) -> BTreeMap<usize, ResponseItemEnvelope> {
     select_retained_items(
         items,
-        should_retain,
+        |item| {
+            is_pinned(item)
+                || window_features.is_some_and(|features| should_retain_client_item(item, features))
+        },
+        is_pinned,
         RETAINED_MESSAGE_TOKEN_BUDGET,
         RetainedImageBudget::Disabled,
         audio_durations,
@@ -720,31 +729,92 @@ fn truncate_retained_messages(
     image_budget: RetainedImageBudget,
     audio_durations: &FileAudioDurations,
 ) -> Vec<ResponseItemEnvelope> {
-    select_retained_items(&items, |_| true, max_tokens, image_budget, audio_durations)
-        .into_values()
-        .collect()
+    select_retained_items(
+        &items,
+        |_| true,
+        ResponseItemEnvelope::is_always_retained,
+        max_tokens,
+        image_budget,
+        audio_durations,
+    )
+    .into_values()
+    .collect()
 }
 
-/// Select newest first, then return the items at their original positions.
+/// Keep explicit pins whole within their own budget. Pick ordinary carryover newest first
+/// using its separate budget, then return all selected items in source order.
 fn select_retained_items(
     items: &[ResponseItemEnvelope],
     should_retain: impl Fn(&ResponseItemEnvelope) -> bool,
+    is_pinned: fn(&ResponseItemEnvelope) -> bool,
     max_tokens: usize,
     image_budget: RetainedImageBudget,
     audio_durations: &FileAudioDurations,
 ) -> BTreeMap<usize, ResponseItemEnvelope> {
     let mut remaining = max_tokens;
+    let mut pinned_remaining = RETAINED_MESSAGE_TOKEN_BUDGET;
     let mut selected = BTreeMap::new();
-    for mut group in newest_history_item_groups(items) {
+    let is_explicit_pin =
+        |item: &ResponseItemEnvelope| is_pinned(item) && item.has_explicit_retention_pin();
+    for group in newest_history_item_groups(items, is_pinned) {
+        if !is_explicit_pin(group.source) || !should_retain(group.source) {
+            continue;
+        }
+        let Some(remaining_pin_budget) =
+            group.items().try_fold(pinned_remaining, |available, item| {
+                let tokens = estimate_item_token_count_with_audio(&item.item, audio_durations);
+                let (extra_bytes, extra_tokens) = match &item.item {
+                    ResponseItem::Reasoning {
+                        encrypted_content, ..
+                    } => {
+                        // Use the wire serializer's omission rules. The history
+                        // estimate already accounts for the encrypted payload.
+                        let bytes = serialized_json_bytes(&item.item)
+                            .ok()?
+                            .saturating_sub(serialized_json_bytes(encrypted_content).ok()?);
+                        (bytes, 0)
+                    }
+                    ResponseItem::Message {
+                        encrypted_content,
+                        content,
+                        ..
+                    } => {
+                        // Ordinary history accounting omits message ciphertext
+                        // and the cost of framing each content part.
+                        (
+                            encrypted_content.as_ref().map_or(0, String::len),
+                            content.len(),
+                        )
+                    }
+                    _ => (0, 0),
+                };
+                let tokens = usize::try_from(tokens)
+                    .ok()?
+                    .saturating_add(
+                        usize::try_from(approx_tokens_from_byte_count(extra_bytes)).ok()?,
+                    )
+                    .saturating_add(extra_tokens);
+                if tokens > MAX_MODEL_CONTEXT_ITEM_TOKENS {
+                    return None;
+                }
+                available.checked_sub(tokens.max(1))
+            })
+        else {
+            continue;
+        };
+        pinned_remaining = remaining_pin_budget;
+        group.keep(&mut selected, group.source.clone());
+    }
+    for mut group in newest_history_item_groups(items, is_pinned) {
         if remaining == 0 {
             break;
         }
-        if !should_retain(group.source) {
+        if is_explicit_pin(group.source) || !should_retain(group.source) {
             continue;
         }
 
         let charge_full_item =
-            group.source.is_always_retained() || is_client_authored_developer_message(group.source);
+            is_pinned(group.source) || is_client_authored_developer_message(group.source);
         let image_budget = if charge_full_item {
             RetainedImageBudget::Disabled
         } else {
@@ -769,7 +839,7 @@ fn select_retained_items(
             )
             .max(1)
         });
-        // Explicitly retained items and client developer messages also pay for their media.
+        // Feature-retained client items pay for their media.
         let content_tokens =
             retained_message_token_count(&group.source.item, image_budget, audio_durations);
         let source_tokens = if charge_full_item {
@@ -798,7 +868,7 @@ fn select_retained_items(
             remaining = remaining.saturating_sub(token_count);
             group.source.clone()
         } else if is_retained_tool_output(group.source)
-            || (group.source.is_always_retained()
+            || (is_pinned(group.source)
                 && !matches!(group.source.item, ResponseItem::Message { .. }))
         {
             // Structured items such as tool results must stay whole.
@@ -1125,12 +1195,9 @@ mod tests {
 
     #[test]
     fn build_v2_compacted_history_filters_to_installed_retention_shape() {
-        let hook = codex_protocol::items::build_hook_prompt_message(
-            &[codex_protocol::items::HookPromptFragment::from_single_hook(
-                "hook", "hook-run",
-            )],
-            &codex_protocol_test_support::uuid_v7_item_id_generator_for_test(),
-        )
+        let hook = codex_protocol::items::build_hook_prompt_message(&[
+            codex_protocol::items::HookPromptFragment::from_single_hook("hook", "hook-run"),
+        ])
         .expect("hook prompt");
         let input = vec![
             message("developer", "dev", /*phase*/ None),
@@ -1244,6 +1311,130 @@ mod tests {
             }
             assert_eq!(history, expected);
         }
+    }
+
+    #[test]
+    fn explicit_pins_survive_an_exhausted_budget_only_in_their_destination() {
+        use codex_protocol::turn_input::InjectedResponseItem;
+        use codex_protocol::turn_input::ItemRetention;
+
+        let pin = |text, retention| {
+            ResponseItemEnvelope::from(InjectedResponseItem {
+                item: message("developer", text, /*phase*/ None),
+                retention,
+            })
+        };
+        let shared = pin("shared", ItemRetention::Always);
+        let thread = pin("thread", ItemRetention::AlwaysInThread);
+        let child = pin("child", ItemRetention::AlwaysInChildren);
+        let mut configured = pin("feature-retained developer log", ItemRetention::Unspecified);
+        configured
+            .metadata
+            .get_or_insert_default()
+            .retain_across_windows = Some(true);
+        let items = [shared.clone(), thread.clone(), child.clone(), configured];
+        let in_child: fn(&ResponseItemEnvelope) -> bool =
+            |item| item.child_retention() == Some(true);
+        for (destination, expected) in [
+            (in_child, [shared.clone(), child]),
+            (ResponseItemEnvelope::is_always_retained, [shared, thread]),
+        ] {
+            let selected = select_retained_items(
+                &items,
+                destination,
+                destination,
+                /*max_tokens*/ 0,
+                RetainedImageBudget::Disabled,
+                &FileAudioDurations::default(),
+            );
+            assert_eq!(selected.into_values().collect::<Vec<_>>(), expected);
+        }
+    }
+
+    #[test]
+    fn explicit_pins_keep_only_whole_groups_within_the_hard_limits() {
+        use codex_protocol::models::ReasoningItemContent;
+        use codex_protocol::models::ReasoningItemReasoningSummary;
+        use codex_protocol::turn_input::InjectedResponseItem;
+        use codex_protocol::turn_input::ItemRetention;
+
+        let pin = |item| {
+            ResponseItemEnvelope::from(InjectedResponseItem {
+                item,
+                retention: ItemRetention::Always,
+            })
+        };
+        let within_limit = (0..10)
+            .map(|index| {
+                pin(message(
+                    "developer",
+                    &format!("{index}: {}", "word ".repeat(/*n*/ 6_400)),
+                    /*phase*/ None,
+                ))
+            })
+            .collect::<Vec<_>>();
+        let large_text = "word ".repeat(MAX_MODEL_CONTEXT_ITEM_TOKENS);
+        let too_large = pin(message("developer", &large_text, /*phase*/ None));
+        let reasoning = |text, content| {
+            pin(ResponseItem::Reasoning {
+                id: None,
+                summary: vec![ReasoningItemReasoningSummary::SummaryText { text }],
+                content,
+                encrypted_content: None,
+                internal_chat_message_metadata_passthrough: None,
+            })
+        };
+        let large_summary = reasoning(large_text.clone(), /*content*/ None);
+        // This Text content is excluded from the wire, so the short summary fits.
+        let short_summary = reasoning(
+            "Fits in the carryover budget".to_string(),
+            Some(vec![ReasoningItemContent::Text {
+                text: large_text.clone(),
+            }]),
+        );
+        let pinned_message = |content, encrypted_content| {
+            pin(ResponseItem::Message {
+                status: None,
+                encrypted_content,
+                id: None,
+                role: "assistant".to_string(),
+                content,
+                phase: None,
+                internal_chat_message_metadata_passthrough: None,
+            })
+        };
+        let large_ciphertext = pinned_message(vec![], Some(large_text));
+        let empty_parts = pinned_message(
+            vec![
+                ContentItem::InputText {
+                    text: String::new()
+                };
+                MAX_MODEL_CONTEXT_ITEM_TOKENS + 1
+            ],
+            /*encrypted_content*/ None,
+        );
+        let items = within_limit
+            .iter()
+            .cloned()
+            .chain([
+                too_large,
+                large_summary,
+                large_ciphertext,
+                empty_parts,
+                short_summary.clone(),
+            ])
+            .collect::<Vec<_>>();
+        let selected = truncate_retained_messages_for_remote_compaction(
+            items,
+            RETAINED_MESSAGE_TOKEN_BUDGET,
+            &FileAudioDurations::default(),
+        );
+        let expected = within_limit[3..]
+            .iter()
+            .cloned()
+            .chain([short_summary])
+            .collect::<Vec<_>>();
+        assert_eq!(selected, expected);
     }
 
     #[test]
@@ -1556,10 +1747,7 @@ mod tests {
             ))),
             hook_output: crate::client_common::SamplingCharge {
                 hooks: codex_hooks::ModelRequestHookOutcome {
-                    charge: codex_hooks::HookCharge {
-                        units: 3.0,
-                        overflowed: false,
-                    },
+                    charge: codex_hooks::HookCharge::Units(3.0),
                     invalid_price: Some("negative sibling price".into()),
                 },
                 ..Default::default()
@@ -1607,26 +1795,27 @@ mod tests {
                 turn_id: turn_context.sub_id.clone(),
                 usage: Some(usage),
                 additional_budget_units: 3.0,
-                additional_budget_units_overflowed: false,
             }]
         );
     }
 
-    #[test_case::test_case(false, false, false; "foreground bills a complete response even without a summary")]
-    #[test_case::test_case(true, false, false; "background bills a complete response even without a summary")]
-    #[test_case::test_case(false, true, false; "turn interrupt discards a queued complete response")]
-    #[test_case::test_case(true, true, false; "session shutdown bills a queued complete response even without a summary")]
-    #[test_case::test_case(false, false, true; "a malformed sibling is still reported when valid spending exhausts the account")]
+    #[test_case::test_case(false, false, false, None; "foreground bills a complete response even without a summary")]
+    #[test_case::test_case(true, false, false, None; "background bills a complete response even without a summary")]
+    #[test_case::test_case(false, true, false, None; "turn interrupt discards a queued complete response")]
+    #[test_case::test_case(true, true, false, None; "session shutdown bills a queued complete response even without a summary")]
+    #[test_case::test_case(false, false, true, None; "a malformed sibling is still reported when valid spending exhausts the account")]
     #[tokio::test]
     async fn collect_queued_complete_response(
         background: bool,
         interrupted: bool,
         bad_sibling: bool,
+        host_total: Option<f64>,
     ) {
-        let (mut sess, turn, _) = crate::session::tests::make_session_and_context_with_rx().await;
+        let (mut sess, turn, _events) =
+            crate::session::tests::make_session_and_context_with_rx().await;
         let accounting = Arc::new(UsageRecorder {
             reports: Mutex::new(Vec::new()),
-            decision: if bad_sibling {
+            decision: if bad_sibling || host_total.is_some() {
                 UsageAccountingDecision::Exhausted
             } else {
                 UsageAccountingDecision::Continue
@@ -1647,10 +1836,7 @@ mod tests {
             }),
             hook_output: crate::client_common::SamplingCharge {
                 hooks: codex_hooks::ModelRequestHookOutcome {
-                    charge: codex_hooks::HookCharge {
-                        units: 42.0,
-                        overflowed: false,
-                    },
+                    charge: codex_hooks::HookCharge::Units(42.0),
                     invalid_price: bad_sibling.then(|| "negative sibling price".into()),
                 },
                 ..Default::default()
@@ -1688,7 +1874,6 @@ mod tests {
                 turn_id: turn.sub_id.clone(),
                 usage: provider_usage,
                 additional_budget_units: 42.0,
-                additional_budget_units_overflowed: false,
             }]
         );
     }

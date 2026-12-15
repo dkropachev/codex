@@ -42,17 +42,22 @@ impl HistoryItemGroup<'_> {
     }
 
     pub(crate) fn estimated_token_count(&self, audio_durations: &FileAudioDurations) -> i128 {
+        self.items()
+            .map(|item| i128::from(estimate_item_token_count_with_audio(item, audio_durations)))
+            .fold(0, i128::saturating_add)
+    }
+
+    pub(crate) fn items(&self) -> impl Iterator<Item = &ResponseItemEnvelope> {
         self.tool_call
             .into_iter()
             .chain(std::iter::once(self.source))
             .chain(self.attached_notice)
-            .map(|item| i128::from(estimate_item_token_count_with_audio(item, audio_durations)))
-            .fold(0, i128::saturating_add)
     }
 }
 
 pub(crate) fn newest_history_item_groups(
     mut items: &[ResponseItemEnvelope],
+    is_pinned: fn(&ResponseItemEnvelope) -> bool,
 ) -> impl Iterator<Item = HistoryItemGroup<'_>> {
     std::iter::from_fn(move || {
         let (last, preceding) = items.split_last()?;
@@ -64,8 +69,8 @@ pub(crate) fn newest_history_item_groups(
         // Injection requires explicitly retained exchanges to be adjacent in the request.
         let (tool_call, rest) = match rest.split_last() {
             Some((call, rest))
-                if source.is_always_retained()
-                    && call.is_always_retained()
+                if is_pinned(source)
+                    && is_pinned(call)
                     && is_matching_tool_output(&call.item, &source.item) =>
             {
                 (Some(call), rest)
@@ -133,7 +138,9 @@ pub(crate) fn trim_function_call_history_to_fit_context_window(
     }
     let mut rewritten_items = Vec::new();
     let mut retained_len = original_items.len();
-    for group in newest_history_item_groups(original_items) {
+    for group in
+        newest_history_item_groups(original_items, ResponseItemEnvelope::is_always_retained)
+    {
         if i64::try_from(estimated_tokens).unwrap_or(i64::MAX) <= context_window {
             break;
         }

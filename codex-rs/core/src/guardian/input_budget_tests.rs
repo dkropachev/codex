@@ -260,7 +260,7 @@ async fn finalization_bounds_the_complete_model_visible_item() {
     Session::stamp_response_item_for_history(&mut item, &step.turn.sub_id);
     crate::session::assign_missing_item_id(
         &mut item,
-        &codex_protocol_test_support::uuid_v7_item_id_generator_for_test(),
+        &codex_thread_context_ids_test_support::thread_context_ids(),
     );
     assert!(crate::context::guardian_model_context_item_is_bounded(
         &item

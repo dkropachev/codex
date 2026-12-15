@@ -1096,7 +1096,7 @@ fn catalog_batches_preserve_all_members_and_bound_final_items() {
         let mut response = item(batch.clone());
         crate::session::assign_missing_item_id(
             &mut response,
-            &codex_protocol_test_support::uuid_v7_item_id_generator_for_test(),
+            &codex_thread_context_ids_test_support::thread_context_ids(),
         );
         assert!(serde_json::to_vec(&response).unwrap().len() <= 40_000);
         for namespace in batch {
@@ -1211,7 +1211,7 @@ fn atomic_declaration_fitting_the_exact_final_item_budget_is_accepted() {
     let mut empty_description = item(vec![tool.clone()]);
     crate::session::assign_missing_item_id(
         &mut empty_description,
-        &codex_protocol_test_support::uuid_v7_item_id_generator_for_test(),
+        &codex_thread_context_ids_test_support::thread_context_ids(),
     );
     let description_bytes = 40_000 - serde_json::to_vec(&empty_description).unwrap().len();
     tool["description"] = json!("x".repeat(description_bytes));
@@ -1226,7 +1226,7 @@ fn atomic_declaration_fitting_the_exact_final_item_budget_is_accepted() {
     assert_eq!(items, vec![item(vec![tool])]);
     crate::session::assign_missing_item_id(
         &mut items[0],
-        &codex_protocol_test_support::uuid_v7_item_id_generator_for_test(),
+        &codex_thread_context_ids_test_support::thread_context_ids(),
     );
     assert_eq!(serde_json::to_vec(&items[0]).unwrap().len(), 40_000);
 }

@@ -6,10 +6,11 @@ use super::WorldStateUpdate;
 use crate::context::ContextualUserFragment;
 use codex_models_manager::collaboration_mode_presets::CollaborationModesConfig;
 use codex_models_manager::collaboration_mode_presets::builtin_collaboration_mode_presets;
+use codex_models_manager::collaboration_mode_presets::is_builtin_default_mode_instructions;
 use codex_prompts::ResolvedCollaborationModeMessages;
 use codex_prompts::without_update_plan_instructions;
-use codex_protocol::config_types::CollaborationMode;
 use codex_protocol::config_types::ModeKind;
+use codex_protocol::config_types::Settings;
 use codex_protocol::models::ContentItem;
 use codex_protocol::models::ContentItemKind;
 use codex_protocol::models::input_text;
@@ -27,25 +28,28 @@ pub(crate) struct CollaborationModeState {
 
 impl CollaborationModeState {
     pub(crate) fn from_collaboration_mode(
-        collaboration_mode: &CollaborationMode,
+        mode: Option<ModeKind>,
+        settings: &Settings,
         messages: ResolvedCollaborationModeMessages<'_>,
         update_plan_enabled: bool,
         custom_model_catalog: bool,
         collaboration_modes_config: CollaborationModesConfig,
     ) -> Self {
-        let catalog_instructions = match collaboration_mode.mode {
-            ModeKind::Default => messages.default.catalog_override(),
-            ModeKind::Plan => messages.plan.catalog_override(),
-            ModeKind::Workflow => None,
+        let catalog_instructions = match mode {
+            None => None,
+            Some(ModeKind::Default) => messages.default.catalog_override(),
+            Some(ModeKind::Plan) => messages.plan.catalog_override(),
+            Some(ModeKind::Workflow) => None,
         };
-
-        let instructions = catalog_instructions.map(str::to_string).or_else(|| {
-            collaboration_mode
-                .settings
-                .developer_instructions
-                .clone()
-                .filter(|instructions| !instructions.is_empty())
+        // While collaboration instructions are inactive, preserve only caller text that
+        // would win over the catalog. Recognize the fork's rendered Default preset too.
+        let supplied = settings.developer_instructions.as_deref().filter(|text| {
+            !text.is_empty()
+                && (mode.is_some()
+                    || (messages.default.catalog_override().is_none()
+                        && !is_builtin_default_mode_instructions(text)))
         });
+        let instructions = catalog_instructions.or(supplied).map(str::to_string);
         let instructions = instructions.map(|instructions| {
             if update_plan_enabled {
                 return instructions;
@@ -73,8 +77,8 @@ impl CollaborationModeState {
             instructions: instructions.clone().unwrap_or_default(),
         };
         let snapshot = CollaborationModeSnapshot::Current {
-            mode: collaboration_mode.mode,
-            model: collaboration_mode.settings.model.clone(),
+            mode: mode.unwrap_or(ModeKind::Default),
+            model: settings.model.clone(),
             instructions: Some(WorldStateHash::from_fragment(&fragment)),
         };
         Self {

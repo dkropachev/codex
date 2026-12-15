@@ -41,7 +41,7 @@ Scenario: A worker inherits the parent prefix, then receives its own window hint
     First context window id: <UUID 1>
     Current context window id: <UUID 1>
 05:message/developer:
-    You are /root. Coordinate the investigation.
+    <MULTI_AGENT_ROLE>
 06:message/developer:
     <MULTI_AGENT_MODE>
 07:message/user:
@@ -97,7 +97,7 @@ Scenario: A worker inherits the parent prefix, then receives its own window hint
     First context window id: <UUID 1>
     Current context window id: <UUID 1>
 05:message/developer:
-    You are /root. Coordinate the investigation.
+    <MULTI_AGENT_ROLE>
 06:message/developer:
     <MULTI_AGENT_MODE>
 07:message/user:
@@ -119,7 +119,7 @@ Scenario: A worker inherits the parent prefix, then receives its own window hint
 16:message/developer:
     Check both results independently.
 17:message/developer:
-    You are a worker. Report to your parent.
+    <MULTI_AGENT_ROLE>
 18:function_call_output/agent.thread_hint:Agent name: /root/worker
     First context window id: <UUID 2>
     Current context window id: <UUID 2>

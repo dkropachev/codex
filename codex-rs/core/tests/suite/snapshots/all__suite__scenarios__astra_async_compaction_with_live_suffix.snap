@@ -1,6 +1,6 @@
 ---
 source: core/tests/suite/scenarios.rs
-assertion_line: 4359
+assertion_line: 4470
 expression: "context_snapshot::format_context_snapshot(\"Astra compacts a completed launch-notes turn in the background. The user switches to Plan mode and the host changes which budget reminder opts out of full context. Adoption keeps the live suffix and refreshes both reminders after the tool output.\",\n&entries, &ContextSnapshotOptions::default().rewrite_known_segments(),)"
 ---
 Scenario: Astra compacts a completed launch-notes turn in the background. The user switches to Plan mode and the host changes which budget reminder opts out of full context. Adoption keeps the live suffix and refreshes both reminders after the tool output.
@@ -28,10 +28,9 @@ Scenario: Astra compacts a completed launch-notes turn in the background. The us
     <MODEL_INSTRUCTIONS>
 03:message/developer:
     <MODEL_INSTRUCTIONS>
-04:message/developer[3]:
+04:message/developer[2]:
     [01] <PERMISSIONS_INSTRUCTIONS>
-    [02] <COLLABORATION_MODE>
-    [03] install_budget: 400 tokens remain.
+    [02] install_budget: 400 tokens remain.
 05:message/developer:
     <MULTI_AGENT_ROLE>
 06:message/developer:
@@ -71,10 +70,9 @@ Scenario: Astra compacts a completed launch-notes turn in the background. The us
     <MODEL_INSTRUCTIONS>
 03:message/developer:
     <MODEL_INSTRUCTIONS>
-04:message/developer[3]:
+04:message/developer[2]:
     [01] <PERMISSIONS_INSTRUCTIONS>
-    [02] <COLLABORATION_MODE>
-    [03] install_budget: 400 tokens remain.
+    [02] install_budget: 400 tokens remain.
 05:message/developer:
     <MULTI_AGENT_ROLE>
 06:message/developer:
@@ -121,10 +119,9 @@ Scenario: Astra compacts a completed launch-notes turn in the background. The us
 04:message/user:
     Draft the launch notes.
 05:compaction:encrypted=true; chars=23; hash=159cfcb231cc70f0
-06:message/developer[3]:
+06:message/developer[2]:
     [01] <PERMISSIONS_INSTRUCTIONS>
-    [02] <COLLABORATION_MODE>
-    [03] install_budget: 400 tokens remain.
+    [02] install_budget: 400 tokens remain.
 07:message/developer:
     <MULTI_AGENT_ROLE>
 08:message/developer:
