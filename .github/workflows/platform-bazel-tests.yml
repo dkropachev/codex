@@ -40,6 +40,11 @@ on:
         required: false
         default: 2
         type: number
+      native_linux_only:
+        description: Use the native x86_64 Linux test configuration
+        required: false
+        default: false
+        type: boolean
       cache_test_results:
         description: Reuse cached test results
         required: true

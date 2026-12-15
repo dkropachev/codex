@@ -44,6 +44,11 @@ The Linux x86_64 musl package is built, smoke-tested, and uploaded to Actions.
    revision and four PR suites with test-result caching disabled. Compare
    Bazel step durations and test results across several refs, checking for
    cache differences. The regular PR job stays at two slots during the pilot.
+   Before the benchmark workflow lands on the default branch, dispatch
+   `platform-bazel-tests.yml` twice from the same candidate branch. Use runner
+   `ubuntu-24.04`, target `x86_64-unknown-linux-gnu`, suite `pr`, partition
+   `all`, `native_linux_only=true`, and `cache_test_results=false`. Use
+   `local_test_jobs=2` for one run and `local_test_jobs=4` for the other.
 3. Run `python3 .github/scripts/ci_pilot_metrics.py --since YYYY-MM-DD` with
    authenticated `gh`. Compare routine code PR medians against the targets of
    25 runner-minutes and 15 elapsed minutes. The historical medians across
