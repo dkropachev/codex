@@ -4,6 +4,14 @@ name: pre-release-ci
 on:
   workflow_dispatch:
     inputs:
+      suite:
+        description: Pre-release suite to run
+        type: choice
+        default: full
+        options:
+          - full
+          - hosted-runtime-batched
+          - hosted-runtime-serial
       uncached_tests:
         description: Execute every test instead of reusing test results
         required: false
@@ -17,7 +25,7 @@ permissions:
 
 jobs:
   bazel:
-    if: ${{ (github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'pre-release-ci')) }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.suite == 'full') || contains(github.event.pull_request.labels.*.name, 'pre-release-ci') }}
     uses: ./.github/workflows/bazel.yml
     with:
       native_linux_only: true
@@ -25,22 +33,22 @@ jobs:
     secrets: inherit
 
   cargo-deny:
-    if: ${{ (github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'pre-release-ci')) }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.suite == 'full') || contains(github.event.pull_request.labels.*.name, 'pre-release-ci') }}
     uses: ./.github/workflows/cargo-deny.yml
     secrets: inherit
 
   codespell:
-    if: ${{ (github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'pre-release-ci')) }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.suite == 'full') || contains(github.event.pull_request.labels.*.name, 'pre-release-ci') }}
     uses: ./.github/workflows/codespell.yml
     secrets: inherit
 
   repo-checks:
-    if: ${{ (github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'pre-release-ci')) }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.suite == 'full') || contains(github.event.pull_request.labels.*.name, 'pre-release-ci') }}
     uses: ./.github/workflows/repo-checks.yml
     secrets: inherit
 
   sdk:
-    if: ${{ (github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'pre-release-ci')) }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.suite == 'full') || contains(github.event.pull_request.labels.*.name, 'pre-release-ci') }}
     uses: ./.github/workflows/sdk.yml
     secrets: inherit
 
@@ -70,25 +78,30 @@ jobs:
         with:
           bun-version: 1.3.14
       - name: Test hosted workflow runtime
+        env:
+          RUNTIME_TEST_RECIPE: ${{ inputs.suite == 'hosted-runtime-serial' && 'workflow-runtime-test' || 'workflow-runtime-test-linux' }}
         run: |
           cargo build -p codex-linux-sandbox --bin codex-linux-sandbox
           mkdir -p "${CARGO_TARGET_DIR}/debug/codex-resources"
           cp "$(command -v bwrap)" "${CARGO_TARGET_DIR}/debug/codex-resources/bwrap"
           bwrap --unshare-user --uid 0 --gid 0 --ro-bind / / -- /bin/true
-          CODEX_WORKFLOW_TEST_SANDBOX="${CARGO_TARGET_DIR}/debug/codex-linux-sandbox" just workflow-runtime-test
+          CODEX_WORKFLOW_TEST_SANDBOX="${CARGO_TARGET_DIR}/debug/codex-linux-sandbox" just "$RUNTIME_TEST_RECIPE"
       - uses: taiki-e/install-action@44c6d64aa62cd779e873306675c7a58e86d6d532 # v2.62.49
+        if: github.event_name != 'workflow_dispatch' || inputs.suite == 'full'
         with:
           tool: cargo-shear@1.11.2
       - name: Check for unused Cargo dependencies
+        if: github.event_name != 'workflow_dispatch' || inputs.suite == 'full'
         run: cargo shear --deny-warnings
       - name: Rust benchmark smoke test
+        if: github.event_name != 'workflow_dispatch' || inputs.suite == 'full'
         run: just bench-smoke
       - name: Check for a clean worktree
         if: always() && !cancelled()
         uses: ./.github/actions/check-clean-worktree
 
   packages:
-    if: ${{ (github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'pre-release-ci')) }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.suite == 'full') || contains(github.event.pull_request.labels.*.name, 'pre-release-ci') }}
     name: Package Linux x86_64 musl
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -134,7 +147,7 @@ jobs:
       - sdk
       - hosted-runtime
       - packages
-    if: ${{ always() && (github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'pre-release-ci')) }}
+    if: ${{ always() && ((github.event_name == 'workflow_dispatch' && inputs.suite == 'full') || contains(github.event.pull_request.labels.*.name, 'pre-release-ci')) }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
