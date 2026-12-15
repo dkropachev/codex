@@ -22,7 +22,6 @@ use codex_protocol::models::input_text;
 use codex_protocol::protocol::AdditionalContextEntry;
 use codex_protocol::protocol::AdditionalContextKind;
 use codex_thread_context_ids::ThreadContextIds;
-use codex_utils_string::approx_bytes_for_tokens;
 use codex_utils_string::serialized_json_bytes;
 use codex_utils_string::truncate_middle_with_marker;
 use serde::Deserialize;
@@ -32,9 +31,9 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::collections::HashMap;
 
-// Reserve room for the item ID and history attribution added after diffing.
-const MAX_UNSTAMPED_ITEM_BYTES: usize =
-    approx_bytes_for_tokens(MAX_MODEL_CONTEXT_ITEM_TOKENS) - 512;
+// A text token can consume a single byte. Bound the serialized item and reserve
+// space for the item ID and history attribution added after diffing.
+const MAX_UNSTAMPED_ITEM_BYTES: usize = MAX_MODEL_CONTEXT_ITEM_TOKENS - 512;
 const MAX_SOURCE_LABEL_BYTES: usize = 512;
 const MAX_DERIVED_TOOL_NAME_CHARS: usize = 128;
 
@@ -271,18 +270,25 @@ fn render_bounded_entry<'a>(
         return (Cow::Borrowed(&entry.value), render(&entry.value));
     }
 
-    let mut lower = 0;
+    let marker = "…tokens truncated…";
     let mut upper = budget.min(entry.value.len());
+    let value = truncate_middle_with_marker(&entry.value, upper, marker);
+    if fits(&value) {
+        let item = render(&value);
+        return (Cow::Owned(value), item);
+    }
+
+    let mut lower = 0;
     while lower < upper {
         let middle = lower + (upper - lower).div_ceil(/*rhs*/ 2);
-        let value = truncate_middle_with_marker(&entry.value, middle, "…tokens truncated…");
+        let value = truncate_middle_with_marker(&entry.value, middle, marker);
         if fits(&value) {
             lower = middle;
         } else {
             upper = middle - 1;
         }
     }
-    let value = truncate_middle_with_marker(&entry.value, lower, "…tokens truncated…");
+    let value = truncate_middle_with_marker(&entry.value, lower, marker);
     let item = render(&value);
     (Cow::Owned(value), item)
 }

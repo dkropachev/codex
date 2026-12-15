@@ -888,7 +888,7 @@ async fn additional_context_values_are_truncated_before_model_input(
 ) -> Result<()> {
     skip_if_no_network!(Ok(()));
 
-    const MAX_EXPECTED_EXTERNAL_CONTEXT_ITEM_BYTES: usize = 40_000;
+    const MAX_EXPECTED_EXTERNAL_CONTEXT_ITEM_BYTES: usize = 10_000;
 
     let server = start_mock_server().await;
     let request = mount_sse_once(
@@ -907,7 +907,12 @@ async fn additional_context_values_are_truncated_before_model_input(
         .build_with_auto_env(&server)
         .await?;
     let long_browser_value = format!("browser-head-{}browser-tail", "b".repeat(80_000));
-    let long_automation_value = format!("automation-head-{}automation-tail", "a".repeat(80_000));
+    let window_detail = "Window title: \"Activity\"\n";
+    let long_automation_value = format!(
+        "automation-head-{}automation-tail",
+        window_detail.repeat(4_000)
+    );
+    let long_source_key = "document_reference_".repeat(40);
     let untruncated_browser_fragment =
         format!("<external_browser_info>{long_browser_value}</external_browser_info>");
     let untruncated_automation_fragment =
@@ -934,6 +939,13 @@ async fn additional_context_values_are_truncated_before_model_input(
                         AdditionalContextKind::Untrusted,
                     ),
                 ),
+                (
+                    long_source_key.clone(),
+                    AdditionalContextEntry::new(
+                        "release summary".to_owned(),
+                        AdditionalContextKind::Application,
+                    ),
+                ),
             ])),
         )
         .await?;
@@ -943,16 +955,29 @@ async fn additional_context_values_are_truncated_before_model_input(
     .await;
 
     let request = request.single_request();
-    for item in request.input() {
-        let kind = &item["internal_chat_message_metadata_passthrough"]["content_item_kinds"][0];
-        if kind
-            .as_str()
-            .is_some_and(|kind| kind.starts_with("additional_content."))
-            || (item["type"] == "function_call_output" && item["namespace"] == "agent")
-        {
-            assert!(serde_json::to_vec(&item)?.len() <= MAX_EXPECTED_EXTERNAL_CONTEXT_ITEM_BYTES);
-        }
+    let context_items = request
+        .input()
+        .into_iter()
+        .filter(|item| {
+            item["content"][0]["text"].as_str().is_some_and(|text| {
+                text.starts_with("<automation_info>")
+                    || text.starts_with("<external_browser_info>")
+                    || text.contains(">release summary</")
+            }) || (item["type"] == "function_call_output" && item["name"] == "browser_info")
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(context_items.len(), 3);
+    for item in context_items {
+        assert!(serde_json::to_vec(&item)?.len() <= MAX_EXPECTED_EXTERNAL_CONTEXT_ITEM_BYTES);
     }
+    let long_source = request
+        .message_input_texts("developer")
+        .into_iter()
+        .find(|text| text.contains(">release summary</"))
+        .expect("retained document context");
+    let (label, _) = long_source.split_once('>').expect("document context tag");
+    assert!(label.len() < long_source_key.len());
+    assert!(long_source.ends_with(&format!("</{}>", &label[1..])));
     let developer_texts = request
         .message_input_texts("developer")
         .into_iter()
@@ -963,7 +988,7 @@ async fn additional_context_values_are_truncated_before_model_input(
     };
     assert!(automation_text.starts_with(&format!(
         "<automation_info>automation-head-{}",
-        "a".repeat(19_000)
+        window_detail.repeat(100)
     )));
     assert!(automation_text.contains("tokens truncated"));
     assert!(automation_text.ends_with("automation-tail</automation_info>"));
@@ -984,7 +1009,7 @@ async fn additional_context_values_are_truncated_before_model_input(
         assert_eq!(outputs[0]["name"], "browser_info");
         assert_eq!(outputs[0]["namespace"], "agent");
         let body = outputs[0]["output"].as_str().expect("text output");
-        assert!(body.starts_with(&format!("browser-head-{}", "b".repeat(19_000))));
+        assert!(body.starts_with(&format!("browser-head-{}", "b".repeat(4_000))));
         assert!(body.ends_with("browser-tail"));
         assert!(body.contains("tokens truncated"));
         assert!(body.len() <= MAX_EXPECTED_EXTERNAL_CONTEXT_ITEM_BYTES);
@@ -1055,7 +1080,7 @@ async fn additional_context_values_are_truncated_before_model_input(
     assert_eq!(user_text, "summarize context");
     assert!(external_text.starts_with(&format!(
         "<external_browser_info>browser-head-{}",
-        "b".repeat(19_000)
+        "b".repeat(4_000)
     )));
     assert!(external_text.contains("tokens truncated"));
     assert!(external_text.ends_with("browser-tail</external_browser_info>"));
@@ -1107,32 +1132,32 @@ async fn additional_context_metrics_record_submitted_sizes_and_truncation(
             "application_limit",
             application,
             None,
-            "a".repeat(39_000),
+            "a".repeat(9_000),
             false,
         ),
         (
             "application_over",
             application,
             None,
-            "a".repeat(40_001),
+            "a".repeat(10_001),
             true,
         ),
         (
             "opaque_named_limit",
             untrusted,
             Some("browser_limit"),
-            "b".repeat(39_000),
+            "b".repeat(9_000),
             false,
         ),
         (
             "opaque_named_over",
             untrusted,
             Some("browser_over"),
-            "b".repeat(40_001),
+            "b".repeat(10_001),
             true,
         ),
         // Size is measured in UTF-8 bytes; the unnamed entry must not acquire a key-derived label.
-        ("opaque_unnamed", untrusted, None, "é".repeat(20_001), true),
+        ("opaque_unnamed", untrusted, None, "é".repeat(5_001), true),
         ("opaque_empty", untrusted, None, String::new(), false),
     ];
     let values = cases
@@ -1183,7 +1208,7 @@ async fn additional_context_metrics_record_submitted_sizes_and_truncation(
                     .iter()
                     .find(|item| item["name"] == tool_name)
                     .expect("retained context output");
-                assert!(serde_json::to_vec(output)?.len() <= 40_000);
+                assert!(serde_json::to_vec(output)?.len() <= 10_000);
                 output["output"]
                     .as_str()
                     .expect("context output text")
@@ -1263,7 +1288,6 @@ async fn additional_context_metrics_record_submitted_sizes_and_truncation(
     let mut expected_counts = BTreeMap::new();
     let mut expected_sizes = BTreeMap::new();
     for (key, kind, name, value, truncated) in cases {
-        let trimmed_again_in_history = kind == untrusted && tool_outputs && truncated;
         let kind = match kind {
             AdditionalContextKind::Application => "application",
             AdditionalContextKind::Untrusted => "untrusted",
@@ -1281,13 +1305,6 @@ async fn additional_context_metrics_record_submitted_sizes_and_truncation(
         for (stage, bytes) in [("before", value.len()), ("after", after_bytes)] {
             let mut tags = tags.clone();
             tags.insert("stage".to_string(), stage.to_string());
-            if stage == "after" && trimmed_again_in_history {
-                // The context metric precedes the separate tool-output limit in history.
-                let (count, sum) = sizes.remove(&tags).expect("bounded context metric");
-                assert_eq!(count, 2);
-                assert!((2.0 * bytes as f64..=80_000.0).contains(&sum));
-                continue;
-            }
             expected_sizes.insert(tags, (2, 2.0 * bytes as f64));
         }
     }
