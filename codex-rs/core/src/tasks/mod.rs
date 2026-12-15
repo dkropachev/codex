@@ -606,10 +606,6 @@ impl Session {
         sub_id: String,
     ) {
         let turn_start_guard = self.acquire_turn_start_lock().await;
-        if !self.input_queue.has_pending_mailbox_items().await {
-            return;
-        }
-
         let Some(reservation) = self.reserve_pending_work_turn().await else {
             return;
         };
