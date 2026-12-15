@@ -106,7 +106,7 @@ pub(crate) async fn create_client_with_http_client(
 }
 
 pub(crate) async fn initialize_client(client: &RmcpClient) -> anyhow::Result<()> {
-    initialize_client_with_timeout(client, Duration::from_secs(/*secs*/ 5)).await
+    initialize_client_with_timeout(client, Duration::from_secs(/*secs*/ 15)).await
 }
 
 pub(crate) async fn initialize_client_with_timeout(

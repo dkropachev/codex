@@ -173,6 +173,7 @@ pub(super) async fn prepare_from_package(
         None // Initial startup already holds the operation lock.
     };
     let current_settings = if mode != InstallMode::Missing {
+        crate::update_policy::ensure_allowed(daemon).await?;
         Some(daemon.load_settings().await?)
     } else {
         None
@@ -345,6 +346,7 @@ pub(super) async fn prepare_from_package(
     #[cfg(windows)]
     windows::validate_selection(&root)?;
     if mode != InstallMode::Missing {
+        crate::update_policy::ensure_allowed(daemon).await?;
         let stopped = async {
             crate::backend::pid_update_loop_backend(daemon.backend_paths(settings))
                 .stop()

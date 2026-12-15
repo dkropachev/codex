@@ -76,6 +76,29 @@ fn default_preset(collaboration_modes_config: CollaborationModesConfig) -> Colla
     }
 }
 
+/// Identifies the built-in Default template and its rendered variants.
+/// Clients may render a preset with different feature flags than this thread uses.
+pub fn is_builtin_default_mode_instructions(instructions: &str) -> bool {
+    static RENDERED_DEFAULT_PRESETS: LazyLock<[String; 4]> = LazyLock::new(|| {
+        [(false, false), (false, true), (true, false), (true, true)].map(
+            |(default_mode_request_user_input, workflows_enabled)| {
+                default_mode_instructions(CollaborationModesConfig {
+                    default_mode_request_user_input,
+                    workflows_enabled,
+                })
+            },
+        )
+    });
+    instructions
+        == ResolvedModelMessages::bundled()
+            .collaboration_modes()
+            .default
+            .text()
+        || RENDERED_DEFAULT_PRESETS
+            .iter()
+            .any(|preset| preset == instructions)
+}
+
 fn default_mode_instructions(collaboration_modes_config: CollaborationModesConfig) -> String {
     let visible_modes = visible_modes_for_config(collaboration_modes_config);
     let known_mode_names = format_mode_names(&visible_modes);

@@ -53,21 +53,31 @@ impl ToolRegistry {
         }
     }
 
-    /// Apply catalog prefixes to this step's specs, budgeting only reachable tools.
-    /// The planner supplies the names; this does not change execution or exposure.
+    /// Prepare registered functions and the exec/wait wrappers added later in the plan.
     pub(crate) fn apply_functions_namespace_function_prefixes(
         &mut self,
         prefixes: Option<&BTreeMap<String, String>>,
-        available_tools: impl IntoIterator<Item = ToolName>,
-    ) -> Result<(), &'static str> {
-        let prefixes = FunctionsNamespaceFunctionPrefixes::new(prefixes, available_tools)?;
+    ) {
+        let registered = self
+            .tools
+            .iter()
+            .filter(|(_, tool)| tool.exposure != ToolExposure::Hidden)
+            .map(|(name, _)| name.clone());
+        let wrappers = [
+            codex_code_mode::PUBLIC_TOOL_NAME,
+            codex_code_mode::WAIT_TOOL_NAME,
+        ]
+        .into_iter()
+        .map(ToolName::plain)
+        .filter(|name| self.tool_policy.allows(name));
+        let prefixes =
+            FunctionsNamespaceFunctionPrefixes::new(prefixes, registered.chain(wrappers));
         for tool in self.tools.values_mut() {
             tool.model_spec = prefixes
                 .prepare(&tool.runtime.tool_name(), || tool.runtime.spec())
                 .map(Arc::new);
         }
         self.functions_namespace_function_prefixes = prefixes;
-        Ok(())
     }
 
     pub(super) fn prepare_tool(

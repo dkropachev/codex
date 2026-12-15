@@ -28,10 +28,9 @@ Scenario: A user requests the bundled statusline skill by name.
     <MODEL_INSTRUCTIONS>
 03:message/developer:
     <MODEL_INSTRUCTIONS>
-04:message/developer[3]:
+04:message/developer[2]:
     [01] <SKILLS_INSTRUCTIONS>
     [02] <PERMISSIONS_INSTRUCTIONS>
-    [03] <COLLABORATION_MODE>
 05:message/developer:
     <MULTI_AGENT_ROLE>
 06:message/developer:

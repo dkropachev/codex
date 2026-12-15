@@ -28,6 +28,7 @@ pub async fn update_from_cli(
     #[cfg(windows)]
     crate::backend::windows::ensure_not_elevated()?;
     let daemon = Daemon::from_environment()?;
+    crate::update_policy::ensure_allowed(&daemon).await?;
     let settings = daemon.load_settings().await?;
     let source = InstallContext::current().package_layout.as_ref();
     if !Box::pin(prepare_from_package(

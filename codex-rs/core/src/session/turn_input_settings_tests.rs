@@ -2,7 +2,7 @@ use super::PreparedTurnInputSettings;
 use super::TurnStartKind;
 use crate::config::Constrained;
 use crate::session::SessionSettingsUpdate;
-use crate::session::TurnInput;
+use crate::session::input_queue::InputQueueEntry;
 use crate::session::step_settings::StepSettingsUpdate;
 use crate::session::tests::make_session_and_context_with_rx;
 use crate::session::thread_settings;
@@ -291,7 +291,7 @@ async fn automatic_admission_rechecks_plan_mode_without_committing_sparse_settin
             .get_pending_input(&session.active_turn)
             .await
             .0,
-        Vec::<TurnInput>::new()
+        Vec::<InputQueueEntry>::new()
     );
 
     // The rejected candidate is valid and would have real runtime effects if
@@ -386,6 +386,6 @@ async fn admission_revalidates_constraints_before_committing(kind: TurnStartKind
             .get_pending_input(&session.active_turn)
             .await
             .0,
-        Vec::<TurnInput>::new()
+        Vec::<InputQueueEntry>::new()
     );
 }

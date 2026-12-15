@@ -3,6 +3,7 @@ use crate::context::ModelSwitchInstructions;
 use codex_protocol::models::BaseInstructions;
 use codex_protocol_test_support::ContentItemTestExt;
 use pretty_assertions::assert_eq;
+use uuid::Uuid;
 
 fn part_payload(text: &str) -> &str {
     let (_, framed) = text.split_once("\nPayload (").expect("part framing");
@@ -23,9 +24,12 @@ fn message_text(item: &ResponseItem) -> &str {
 
 #[test]
 fn prefix_parts_are_lossless_bounded_and_policy_distinct() -> serde_json::Result<()> {
-    let namespace = Uuid::new_v5(&Uuid::NAMESPACE_OID, b"thread");
+    let thread = codex_protocol::ThreadId::new();
+    let request_ids =
+        codex_thread_context_ids_test_support::thread_context_ids().request_ids(thread);
+    let namespace = Uuid::new_v5(&Uuid::NAMESPACE_OID, thread.to_string().as_bytes());
     for text in [BaseInstructions::default().text, "123".repeat(/*n*/ 30_001)] {
-        let parts = BaseInstructionsFragment(text.clone()).into_bounded_items(namespace)?;
+        let parts = BaseInstructionsFragment(text.clone()).into_bounded_items(&request_ids)?;
         assert!(parts.len() > 1);
         assert_eq!(
             BaseInstructionsFragment::text_from_items(&parts),
@@ -38,8 +42,26 @@ fn prefix_parts_are_lossless_bounded_and_policy_distinct() -> serde_json::Result
         let old_first_part =
             ResponseItemId::with_suffix("msg", Uuid::new_v5(&old_namespace, &1_u64.to_be_bytes()));
         assert_ne!(parts[0].id(), Some(&old_first_part));
+        let split_namespace = Uuid::new_v5(&old_namespace, b"serialized-010000-v1");
+        let expected_ids = (1_u64..)
+            .take(parts.len())
+            .map(|part| {
+                ResponseItemId::with_suffix(
+                    "msg",
+                    Uuid::new_v5(&split_namespace, &part.to_be_bytes()),
+                )
+            })
+            .collect::<Vec<_>>();
         assert_eq!(
-            BaseInstructionsFragment(text).into_bounded_items(namespace)?,
+            parts
+                .iter()
+                .filter_map(ResponseItem::id)
+                .cloned()
+                .collect::<Vec<_>>(),
+            expected_ids
+        );
+        assert_eq!(
+            BaseInstructionsFragment(text).into_bounded_items(&request_ids)?,
             parts
         );
     }
@@ -48,7 +70,10 @@ fn prefix_parts_are_lossless_bounded_and_policy_distinct() -> serde_json::Result
 
 #[test]
 fn fitting_items_preserve_complete_wire_representation_and_identity() -> serde_json::Result<()> {
-    let namespace = Uuid::new_v5(&Uuid::NAMESPACE_OID, b"thread");
+    let thread = codex_protocol::ThreadId::new();
+    let request_ids =
+        codex_thread_context_ids_test_support::thread_context_ids().request_ids(thread);
+    let namespace = Uuid::new_v5(&Uuid::NAMESPACE_OID, thread.to_string().as_bytes());
     let overhead = {
         let mut item = ContextualUserFragment::into(BaseInstructionsFragment(String::new()));
         item.set_id(Some(ResponseItemId::with_suffix("msg", namespace)));
@@ -65,7 +90,7 @@ fn fitting_items_preserve_complete_wire_representation_and_identity() -> serde_j
             Uuid::new_v5(&namespace, text.as_bytes()),
         )));
         assert_eq!(
-            BaseInstructionsFragment(text).into_bounded_items(namespace)?,
+            BaseInstructionsFragment(text).into_bounded_items(&request_ids)?,
             vec![expected]
         );
     }

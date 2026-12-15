@@ -10,6 +10,7 @@ use codex_protocol::protocol::TurnAbortReason;
 use codex_protocol::turn_input::InjectedResponseItem;
 use core_test_support::responses::ev_function_call;
 use core_test_support::responses::strip_metadata_from_json;
+use core_test_support::responses::strip_response_item_ids_from_json;
 use core_test_support::streaming_sse::StreamingSseChunk;
 use core_test_support::streaming_sse::start_streaming_sse_server;
 use pretty_assertions::assert_eq;
@@ -226,7 +227,101 @@ async fn interrupt_during_remote_compaction_preserves_summary_on_resume() -> Res
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn remote_slash_compact_preserves_context_across_windows() -> Result<()> {
+async fn remote_compaction_preserves_large_pinned_exchange_and_pending_mail() -> Result<()> {
+    skip_if_no_network!(Ok(()));
+
+    let server = start_mock_server().await;
+    let mock = mount_sse_sequence(
+        &server,
+        vec![
+            sse(vec![ev_completed("before-compaction")]),
+            sse(vec![
+                compaction_output("PIN_AND_MAIL_CHECKPOINT"),
+                ev_completed("compact"),
+            ]),
+            sse(vec![ev_completed("after-compaction")]),
+        ],
+    )
+    .await;
+    let test = test_codex()
+        .with_model("gpt-6-astra")
+        .with_auth(CodexAuth::create_dummy_chatgpt_auth_for_testing())
+        .with_config(|config| {
+            configure_scenario_catalog(config);
+            config.model_auto_compact_token_limit = Some(i64::MAX);
+        })
+        .build_with_auto_env(&server)
+        .await?;
+    test.submit_turn("Start reviewing the release.").await?;
+
+    let text = "word ".repeat(/*n*/ 5_000);
+    let mut items = (0..10)
+        .map(|i| {
+            serde_json::from_value(json!({
+                "item": {"type": "message", "role": "developer", "content": [{"type": "input_text", "text": format!("{i}: {text}")}]},
+                "retention": "always",
+            }))
+        })
+        .collect::<serde_json::Result<Vec<InjectedResponseItem>>>()?;
+    let arguments = json!({"details": text}).to_string();
+    let call = json!({"type": "function_call", "name": "check_release", "call_id": "release-check", "arguments": arguments});
+    let result =
+        json!({"type": "function_call_output", "call_id": "release-check", "output": text});
+    let mail_text = format!(
+        "Message Type: FINAL_ANSWER\n{}",
+        "pending ".repeat(/*n*/ 1_300)
+    );
+    let mail = json!({
+        "type": "agent_message", "id": "amsg_pending-result", "author": "/root/worker", "recipient": "/root",
+        "content": [{"type": "input_text", "text": mail_text}],
+    });
+    items.extend([
+        serde_json::from_value(json!({"item": call, "retention": "always"}))?,
+        serde_json::from_value(json!({"item": result, "retention": "always"}))?,
+        serde_json::from_value::<ResponseItem>(mail.clone())?.into(),
+    ]);
+    test.codex
+        .inject_response_items_with_retention(items)
+        .await?;
+    test.codex.submit(Op::Compact).await?;
+    wait_for_event(&test.codex, |event| {
+        assert!(!matches!(event, EventMsg::Error(_)), "{event:?}");
+        matches!(event, EventMsg::TurnComplete(_))
+    })
+    .await;
+    test.submit_turn("Continue after compaction.").await?;
+
+    let requests = mock.requests();
+    assert_eq!(requests.len(), 3);
+    let follow_up = &requests[2];
+    assert_eq!(
+        follow_up.inputs_of_type("compaction")[0]["encrypted_content"],
+        "PIN_AND_MAIL_CHECKPOINT"
+    );
+    assert_eq!(
+        strip_metadata_from_json(json!(follow_up.inputs_of_type("agent_message"))),
+        json!([mail]),
+    );
+    assert_eq!(
+        follow_up
+            .function_call_output_text("release-check")
+            .as_deref(),
+        Some(text.as_str())
+    );
+    assert_eq!(
+        strip_response_item_ids_from_json(strip_metadata_from_json(json!(
+            follow_up.inputs_of_type("function_call")
+        ))),
+        json!([call]),
+    );
+    Ok(())
+}
+
+#[test_case::test_case("always"; "shared")]
+#[test_case::test_case("alwaysInThread"; "thread only")]
+#[test_case::test_case("alwaysInChildren"; "children only")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn remote_slash_compact_preserves_context_across_windows(retention: &str) -> Result<()> {
     skip_if_no_network!(Ok(()));
 
     let server = start_mock_server().await;
@@ -275,11 +370,11 @@ async fn remote_slash_compact_preserves_context_across_windows() -> Result<()> {
     });
     let call: InjectedResponseItem = serde_json::from_value(json!({
         "item": {"type": "function_call", "call_id": "release-check", "name": "check_release", "arguments": "{}"},
-        "retention": "always"
+        "retention": retention
     }))?;
     let result: InjectedResponseItem = serde_json::from_value(json!({
         "item": {"type": "function_call_output", "call_id": "release-check", "output": "The release candidate passed."},
-        "retention": "always"
+        "retention": retention
     }))?;
     test.codex
         .inject_response_items_with_retention(vec![
@@ -325,6 +420,17 @@ async fn remote_slash_compact_preserves_context_across_windows() -> Result<()> {
         json!([mail]),
     );
 
+    assert!(
+        requests[1]
+            .function_call_output_text("release-check")
+            .is_some()
+    );
+    if retention == "alwaysInChildren" {
+        for request in &requests[2..] {
+            assert!(request.function_call_output_text("release-check").is_none());
+        }
+        return Ok(());
+    }
     insta::assert_snapshot!(
         "remote_slash_compact",
         context_snapshot::format_context_snapshot(

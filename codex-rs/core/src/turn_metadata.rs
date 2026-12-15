@@ -170,6 +170,7 @@ impl TurnGitEnrichment {
 
 #[derive(Debug)]
 pub(crate) struct TurnMetadataState {
+    #[cfg(test)]
     cwd: AbsolutePathBuf,
     session_id: String,
     thread_id: String,
@@ -255,6 +256,7 @@ impl TurnMetadataState {
             .unwrap_or_else(AgentPath::root)
             .to_string();
         Self {
+            #[cfg(test)]
             cwd,
             session_id,
             thread_id,
@@ -576,6 +578,7 @@ impl TurnMetadataState {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = enrichment;
     }
 
+    #[cfg(test)]
     pub(crate) fn spawn_git_enrichment_task(&self, git_root_discovery: Arc<GitRootDiscovery>) {
         let mut enrichment = self
             .git_enrichment
