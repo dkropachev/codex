@@ -22,6 +22,10 @@ use serde::Serialize;
 
 const SESSION_INDEX_FILE: &str = "session_index.jsonl";
 const SESSION_INDEX_LOCK_FILE: &str = "session_index.jsonl.lock";
+#[cfg(not(test))]
+const SESSION_INDEX_LOCK_TIMEOUT: Duration = Duration::from_secs(30);
+#[cfg(test)]
+const SESSION_INDEX_LOCK_TIMEOUT: Duration = Duration::from_secs(2);
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct SessionIndexEntry {
@@ -130,7 +134,7 @@ async fn with_session_index_lock(
             .read(true)
             .write(true)
             .open(lock_path)?;
-        let deadline = Instant::now() + Duration::from_secs(/*secs*/ 30);
+        let deadline = Instant::now() + SESSION_INDEX_LOCK_TIMEOUT;
         loop {
             match file_lock.try_lock() {
                 Ok(()) => break,
