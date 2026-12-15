@@ -439,12 +439,8 @@ async fn worker_compresses_old_active_and_archived_rollouts() -> anyhow::Result<
     let fresh_id = ThreadId::from_string(&fresh_uuid.to_string())?;
     let fresh_path = rollout_path(home.path(), "2025-01-05T12-00-00", fresh_uuid);
     write_rollout(&fresh_path, fresh_id, "fresh active")?;
-    // Reading this recently modified file would advance its old access time on relatime mounts.
-    fs::OpenOptions::new()
-        .write(true)
-        .open(&fresh_path)?
-        .set_times(FileTimes::new().set_accessed(SystemTime::UNIX_EPOCH))?;
-    let fresh_accessed = fs::metadata(&fresh_path)?.accessed()?;
+    // Building the reference index reads the header of recent rollouts too.
+    let fresh_modified = fs::metadata(&fresh_path)?.modified()?;
 
     let stale_temp = active_path.with_file_name("rollout-stale.jsonl.zst.tmp");
     fs::write(&stale_temp, "stale temp")?;
@@ -477,7 +473,7 @@ async fn worker_compresses_old_active_and_archived_rollouts() -> anyhow::Result<
     assert!(compressed_rollout_path(&archived_path).exists());
     assert!(fresh_path.exists());
     assert!(!compressed_rollout_path(&fresh_path).exists());
-    assert_eq!(fs::metadata(&fresh_path)?.accessed()?, fresh_accessed);
+    assert_eq!(fs::metadata(&fresh_path)?.modified()?, fresh_modified);
     assert!(!stale_temp.exists());
     assert!(fresh_temp.exists());
     let materialized_path = home.path().join("materialized.jsonl");
