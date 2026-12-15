@@ -44,7 +44,7 @@ test(
       const preload = path.join(directory, "interrupt.cjs");
       await writeFile(
         preload,
-        'process.once("message", () => { process.emit("SIGINT"); process.send("done"); });',
+        'process.once("message", () => process.send({ handled: process.emit("SIGINT") }));',
       );
       const launcher = spawn(
         process.execPath,
@@ -57,9 +57,12 @@ test(
         ],
         { stdio: ["pipe", "pipe", "inherit", "ipc"], timeout: 10_000 },
       );
+      const exit = once(launcher, "exit");
       launcher.stdout.once("data", () => launcher.send("interrupt"));
-      launcher.once("message", () => launcher.stdin.end("finish"));
-      assert.deepEqual(await once(launcher, "exit"), [17, null]);
+      const [reply] = await once(launcher, "message");
+      launcher.stdin.end("finish");
+      assert.deepEqual(await exit, [17, null]);
+      assert.deepEqual(reply, { handled: true });
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
