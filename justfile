@@ -99,15 +99,18 @@ workflow-runtime-test:
     just test -p codex-app-server --test all thread_workflow_command_runs_fresh_scaffold_with_real_bun --run-ignored all
     just test -p codex-app-server --test all thread_workflow_command_reports_canonical_and_legacy_contract_failures --run-ignored all
 
-# Compile the hosted Linux workflow smoke tests in a single Cargo invocation.
+# Share compilation within the hosted Linux library and integration smoke tests.
 [linux]
 workflow-runtime-test-linux:
     #!/usr/bin/env bash
-    just test -p codex-workflows -p codex-cli -p codex-core -p codex-app-server \
-      --lib --test all --test workflows__cli --run-ignored all -E '
-      package(=codex-workflows) & kind(lib)
-      | package(=codex-cli) & binary(=workflows__cli) & test(workflow_run_executes_fresh_scaffold_and_formats_markdown)
-      | package(=codex-core) & kind(lib) & test(bun_runner_serializes_concurrent_user_input_requests)
+    set -e
+    just test -p codex-workflows -p codex-core --lib --run-ignored all -E '
+      package(=codex-workflows)
+      | package(=codex-core) & test(bun_runner_serializes_concurrent_user_input_requests)
+    '
+    just test -p codex-cli -p codex-app-server \
+      --test workflows__cli --test all --run-ignored all -E '
+      package(=codex-cli) & binary(=workflows__cli) & test(workflow_run_executes_fresh_scaffold_and_formats_markdown)
       | package(=codex-app-server) & binary(=all) & (
           test(thread_workflow_command_runs_fresh_scaffold_with_real_bun)
           | test(thread_workflow_command_reports_canonical_and_legacy_contract_failures)
