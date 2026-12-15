@@ -254,14 +254,11 @@ async fn exec_resume_last_skips_non_interactive_sessions_by_default() -> anyhow:
     let test = test_codex_exec();
     let server = MockServer::start().await;
     let _response_mock = mount_exec_responses(&server, /*count*/ 2).await;
-    let repo_root = exec_repo_root()?;
 
     let marker = format!("resume-last-skip-exec-{}", Uuid::new_v4());
     let prompt = format!("echo {marker}");
     test.cmd_with_server(&server)
         .arg("--skip-git-repo-check")
-        .arg("-C")
-        .arg(&repo_root)
         .arg(&prompt)
         .assert()
         .success();
@@ -274,8 +271,6 @@ async fn exec_resume_last_skips_non_interactive_sessions_by_default() -> anyhow:
     let prompt2 = format!("echo {marker2}");
     test.cmd_with_server(&server)
         .arg("--skip-git-repo-check")
-        .arg("-C")
-        .arg(&repo_root)
         .arg(&prompt2)
         .arg("resume")
         .arg("--last")
