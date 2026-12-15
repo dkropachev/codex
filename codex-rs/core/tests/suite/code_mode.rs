@@ -8052,8 +8052,10 @@ async fn direct_cua_screenshots_reach_synchronous_guardian(
     skip_if_sandbox!(Ok(()));
     skip_if_wine_exec!(Ok(()), "request_permissions needs a host-native cwd");
     const SCREENSHOT: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==";
-    // This image uses 10,000 original-detail patches before counting prompt text.
-    const IMAGE_SIDE_AT_CAP: u32 = 3_200;
+    // This image uses 9,900 original-detail patches. It fits in a tool result
+    // on its own and exceeds the Guardian budget once review context is added.
+    const LARGE_IMAGE_WIDTH: u32 = 3_200;
+    const LARGE_IMAGE_HEIGHT: u32 = 3_168;
 
     let server = responses::start_mock_server().await;
     let mcp_server_bin = remote_aware_stdio_server_bin()?;
@@ -8093,13 +8095,13 @@ async fn direct_cua_screenshots_reach_synchronous_guardian(
         .await?;
     wait_for_mcp_server(&test.codex, "cua_repl").await?;
 
-    let side = if overflow_image_budget {
-        IMAGE_SIDE_AT_CAP
+    let (width, height) = if overflow_image_budget {
+        (LARGE_IMAGE_WIDTH, LARGE_IMAGE_HEIGHT)
     } else {
-        1
+        (1, 1)
     };
     let mut first_image = Cursor::new(Vec::new());
-    DynamicImage::new_rgb8(side, side).write_to(&mut first_image, ImageFormat::Png)?;
+    DynamicImage::new_rgb8(width, height).write_to(&mut first_image, ImageFormat::Png)?;
     let first_screenshot = format!(
         "data:image/png;base64,{}",
         BASE64_STANDARD.encode(first_image.into_inner())

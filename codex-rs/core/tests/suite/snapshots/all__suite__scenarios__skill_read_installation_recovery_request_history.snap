@@ -6,15 +6,15 @@ Scenario: Astra loads the explicitly selected env-04 skill, reads Cloud instruct
 
 ## Window 1
 -- request 1 (request) --
-00:additional_tools/developer (3; hash=8f90f1c7f4fce935):
-        - namespace/functions; hash=3eb85b1b397a4861
+00:additional_tools/developer (3; hash=9cb66634e287a23c):
+        - namespace/functions; hash=3ff0b49c17fe86d0
           - custom/exec
           - function/wait
           - function/request_user_input
           - function/request_user_input_async
         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
           - function/sleep
-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=a097b9364047b8bb
+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=18d852645a049031
           - function/followup_task
           - function/interrupt_agent
           - function/list_agents
@@ -23,28 +23,32 @@ Scenario: Astra loads the explicitly selected env-04 skill, reads Cloud instruct
           - function/wait_agent
 01:message/developer:
     <MODEL_INSTRUCTIONS>
-02:message/developer[2]:
+02:message/developer:
+    <MODEL_INSTRUCTIONS>
+03:message/developer:
+    <MODEL_INSTRUCTIONS>
+04:message/developer[2]:
     [01] <PERMISSIONS_INSTRUCTIONS>
     [02] <SKILLS_INSTRUCTIONS>
-03:message/developer:
+05:message/developer:
     <MULTI_AGENT_ROLE>
-04:message/developer:
+06:message/developer:
     <MULTI_AGENT_MODE>
-05:message/user:
-    <ENVIRONMENT_CONTEXT>
-06:message/user:
-    Follow [$deploy](skill://executor-04/deploy/SKILL.md). Read the review and deployment instructions, find...nstallations, then read the instructions from env-04. [hash=4a1e6a02ee134811]
 07:message/user:
+    <ENVIRONMENT_CONTEXT>
+08:message/user:
+    Follow [$deploy](skill://executor-04/deploy/SKILL.md). Read the review and deployment instructions, find...nstallations, then read the instructions from env-04. [hash=4a1e6a02ee134811]
+09:message/user:
     <skill>
     <name>deploy</name>
     <path>skill://executor-04/deploy/SKILL.md</path>
     # Deployment in env-04
     Run scripts/check.py from this installation.
     </skill>
-08:configuration_update:reasoning={"effort":"low"}
+10:configuration_update:reasoning={"effort":"low"}
 -- request 2 (request) --
-09:function_call/skills.read:{"package":"skill://executor-00/review","source":{"kind":"cloud"}}
-10:function_call_output:{
+11:function_call/skills.read:{"package":"skill://executor-00/review","source":{"kind":"cloud"}}
+12:function_call_output:{
       "contents": "# Deployment\\nRun scripts/check.py from an available installation.",
       "installations": [
         {
@@ -64,8 +68,8 @@ Scenario: Astra loads the explicitly selected env-04 skill, reads Cloud instruct
       "resource": "skill://deployment/review/SKILL.md"
     }
 -- request 3 (request) --
-11:function_call/skills.read:{"package":"skill://deployment/deploy"}
-12:function_call_output:{
+13:function_call/skills.read:{"package":"skill://deployment/deploy"}
+14:function_call_output:{
       "contents": "# Deployment\\nRun scripts/check.py from an available installation.",
       "installations": [
         {
@@ -83,8 +87,8 @@ Scenario: Astra loads the explicitly selected env-04 skill, reads Cloud instruct
       "resource": "skill://deployment/deploy/SKILL.md"
     }
 -- request 4 (request) --
-13:function_call/skills.installations:{"package":"skill://deployment/deploy"}
-14:function_call_output:{
+15:function_call/skills.installations:{"package":"skill://deployment/deploy"}
+16:function_call_output:{
       "installations": [
         {
           "package": "skill://deployment/deploy",
@@ -102,8 +106,8 @@ Scenario: Astra loads the explicitly selected env-04 skill, reads Cloud instruct
       "next_cursor": null
     }
 -- request 5 (request) --
-15:function_call/skills.read:{"package":"skill://deployment/deploy","source":{"environment_id":"env-04","kind":"executor"}}
-16:function_call_output:{
+17:function_call/skills.read:{"package":"skill://deployment/deploy","source":{"environment_id":"env-04","kind":"executor"}}
+18:function_call_output:{
       "contents": "# Deployment in env-04\\nRun scripts/check.py from this installation.",
       "installations": [
         {
