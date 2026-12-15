@@ -54,6 +54,10 @@ pub(super) async fn run(session: &Arc<Session>, submission_id: String) {
                 codex_error_info: Some(CodexErrorInfo::BadRequest),
             })
         };
+        session
+            .services
+            .rollout_thread_trace
+            .record_protocol_event(&msg);
         if let Err(error) = session.tx_event.try_send(Event {
             id: submission_id,
             msg,
