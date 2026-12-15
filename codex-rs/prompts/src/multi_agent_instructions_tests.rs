@@ -44,6 +44,7 @@ fn role_instructions_bound_model_visible_items() {
     for instructions in [
         MultiAgentRoleInstructions::Configured(oversized.clone()),
         MultiAgentRoleInstructions::Composed {
+            version: codex_protocol::protocol::MultiAgentVersion::V2,
             base: oversized,
             omit_update_plan_instructions: false,
             max_concurrency: 2,

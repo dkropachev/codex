@@ -201,7 +201,9 @@ print('socket policy verified')
         if no_tcp_ports {
             prepared.sandbox_context.portable.loopback_ports.clear();
         }
-        let mut command = Command::new(env!("CARGO_BIN_EXE_codex-linux-sandbox"));
+        let sandbox = codex_utils_cargo_bin::cargo_bin("codex-linux-sandbox")
+            .expect("build the sandbox helper for this test");
+        let mut command = Command::new(sandbox);
         command
             .arg("--sandbox-policy-cwd")
             .arg(&cwd)

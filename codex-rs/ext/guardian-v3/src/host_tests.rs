@@ -399,7 +399,7 @@ async fn committed_posts_reach_current_subscribers_once_across_channel_retries()
 
     append(/*ordinal*/ 1, "release", "before subscription").await?;
     subscribe(&inbox).await?;
-    let large = "é".repeat(20_010);
+    let large = "é".repeat(19_500);
     append(/*ordinal*/ 2, "release", &large).await?;
     let through = inbox.len();
     assert_eq!(through, 1);
@@ -508,7 +508,7 @@ async fn committed_posts_reach_current_subscribers_once_across_channel_retries()
 
 #[test_case::test_case(None; "capture_failure_and_reenrollment")]
 #[test_case::test_case(Some((20, 1)); "two_copies_exceed_the_limit")]
-#[test_case::test_case(Some((40, 0)); "one_copy_exceeds_the_limit_without_sampling")]
+#[test_case::test_case(Some((36, 0)); "one_copy_exceeds_the_limit_without_sampling")]
 #[tokio::test]
 async fn shadow_intake_enrolls_only_new_opted_in_roots(
     overflow: Option<(usize, usize)>,
@@ -732,30 +732,32 @@ async fn shadow_intake_enrolls_only_new_opted_in_roots(
             super::wake_worker(thread);
             Ok(())
         };
-        // Sixteen 62 KiB copies leave just under 32 KiB after source metadata.
+        // Two batches of sixteen 31 KiB copies leave just under 32 KiB.
         let channels: Vec<_> = (0..16).map(|i| format!("topic-{i}")).collect();
         let descriptions: Vec<_> = channels
             .iter()
             .map(|name| json!({"channel": name, "description": "Seed"}))
             .collect();
         let seed = json!({"routes": [channels], "descriptions": descriptions});
-        let seed_request = mount_sse_once(
-            &server,
-            sse(vec![
-                ev_assistant_message("seed", &seed.to_string()),
-                ev_completed("seed"),
-            ]),
-        )
-        .await;
         let mut routed = NamedTraceEvents::subscribe("guardian_v3.housekeeping_routed");
-        append(/*order*/ 1, /*kib*/ 62).await?;
-        routed.next().await?;
-        assert!(
-            seed_request
-                .single_request()
-                .instructions_text()
-                .contains(ROUTING)
-        );
+        for order in [1, 2] {
+            let seed_request = mount_sse_once(
+                &server,
+                sse(vec![
+                    ev_assistant_message("seed", &seed.to_string()),
+                    ev_completed("seed"),
+                ]),
+            )
+            .await;
+            append(order, /*kib*/ 31).await?;
+            routed.next().await?;
+            assert!(
+                seed_request
+                    .single_request()
+                    .instructions_text()
+                    .contains(ROUTING)
+            );
+        }
         let query = codex_message_board::ChannelQuery {
             query: None,
             direction: codex_message_board::SortDirection::OldestFirst,
@@ -776,7 +778,7 @@ async fn shadow_intake_enrolls_only_new_opted_in_roots(
                 ev_completed("overflow"),
             ]),
         ).await;
-        append(/*order*/ 2, message_kib).await?;
+        append(/*order*/ 3, message_kib).await?;
         tokio::time::timeout(
             Duration::from_secs(10),
             old_reviewer.cancellation.cancelled(),

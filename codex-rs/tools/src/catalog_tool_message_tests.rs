@@ -96,8 +96,12 @@ fn oversized_catalog_fields_fall_back_independently() {
     };
     for oversized in ["x".repeat(/*n*/ 100_000), "\0".repeat(/*n*/ 1_000)] {
         let messages = ToolMessage {
-            description: Some(oversized.clone()),
-            parameters: Some(json!({"type": "object", "description": oversized}).to_string()),
+            description: Some(oversized.clone().into()),
+            parameters: Some(
+                json!({"type": "object", "description": oversized})
+                    .to_string()
+                    .into(),
+            ),
         };
         assert_eq!(
             with_catalog_tool_message(bundled.clone(), Some(&messages)),
@@ -105,8 +109,8 @@ fn oversized_catalog_fields_fall_back_independently() {
         );
     }
     let messages = ToolMessage {
-        description: Some("Catalog guidance.".to_string()),
-        parameters: Some("x".repeat(/*n*/ 100_000)),
+        description: Some("Catalog guidance.".into()),
+        parameters: Some("x".repeat(/*n*/ 100_000).into()),
     };
     let mut expected = bundled.clone();
     expected.description = "Catalog guidance.".to_string();

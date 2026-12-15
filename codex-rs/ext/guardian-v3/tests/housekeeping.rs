@@ -107,20 +107,21 @@ enum RoutingCase {
     InvalidResponse,
 }
 
-#[test_case::test_case(RoutingCase::Success; "transient_failures_route_each_original_once")]
-#[test_case::test_case(RoutingCase::DefaultBatchLimit; "default_token_limit_groups_large_originals")]
-#[test_case::test_case(RoutingCase::MessageBatchLimit; "message_count_splits_batches_above_the_default_token_limit")]
-#[test_case::test_case(RoutingCase::RetryExhausted; "exhausted_retries_leave_the_batch_pending")]
-#[test_case::test_case(RoutingCase::WindowPressure; "splits_batches_to_fit_routing_instructions_and_evicts_completed_batches")]
-#[test_case::test_case(RoutingCase::InstructionsExceedWindow; "budgets_configured_routing_instructions")]
-#[test_case::test_case(RoutingCase::WriteFailure; "write_failure")]
-#[test_case::test_case(RoutingCase::MissingNewDescription; "new_destination_needs_description")]
-#[test_case::test_case(RoutingCase::UnroutedDescription; "only_routed_channels_can_be_edited")]
-#[test_case::test_case(RoutingCase::DuplicateDescription; "rejects_duplicate_channel_descriptions_before_writing")]
-#[test_case::test_case(RoutingCase::DuplicateDestination; "writes_once_per_distinct_destination_and_continues_routing")]
-#[test_case::test_case(RoutingCase::EmptyRoute; "rejects_an_original_without_a_destination")]
-#[test_case::test_case(RoutingCase::UpsertDeadline; "stalled_channel_creation")]
-#[test_case::test_case(RoutingCase::InvalidResponse; "redacted_model_error")]
+#[test_case::test_case(RoutingCase::Success, 0; "transient_failures_route_each_original_once")]
+#[test_case::test_case(RoutingCase::DefaultBatchLimit, 0; "context_item_budget_limits_default_batch")]
+#[test_case::test_case(RoutingCase::MessageBatchLimit, 0; "message_count_splits_batches_below_the_context_item_budget")]
+#[test_case::test_case(RoutingCase::RetryExhausted, 0; "exhausted_retries_leave_the_batch_pending")]
+#[test_case::test_case(RoutingCase::WindowPressure, 0; "splits_batches_to_fit_routing_instructions_and_evicts_completed_batches")]
+#[test_case::test_case(RoutingCase::InstructionsExceedWindow, 0; "budgets_configured_routing_instructions")]
+#[test_case::test_case(RoutingCase::WriteFailure, 0; "write_failure")]
+#[test_case::test_case(RoutingCase::MissingNewDescription, 0; "new_destination_needs_description")]
+#[test_case::test_case(RoutingCase::UnroutedDescription, 0; "only_routed_channels_can_be_edited")]
+#[test_case::test_case(RoutingCase::DuplicateDescription, 0; "rejects_duplicate_channel_descriptions_before_writing")]
+#[test_case::test_case(RoutingCase::DuplicateDestination, 0; "writes_once_per_distinct_destination_and_continues_routing")]
+#[test_case::test_case(RoutingCase::EmptyRoute, 0; "rejects_an_original_without_a_destination")]
+#[test_case::test_case(RoutingCase::UpsertDeadline, 0; "stalled_channel_creation")]
+#[test_case::test_case(RoutingCase::InvalidResponse, 0; "redacted_model_error")]
+#[test_case::test_case(RoutingCase::Success, 40_100; "history_payload_budget")]
 #[tokio::test]
 async fn routes_captured_originals_and_updates_descriptions(
     case: RoutingCase,
@@ -177,11 +178,11 @@ async fn routes_captured_originals_and_updates_descriptions(
     let snapshot = cursor.capture(test.thread_store.as_ref()).await?;
     assert_eq!(snapshot.records().len(), 1);
     let (first_batch_size, later_text, batch_limit) = match case {
-        // Eight 44 KiB originals fit the default 400,000-byte batch. The ninth starts another.
-        RoutingCase::DefaultBatchLimit => (8, "x".repeat(44 * 1024), None),
+        // Eight originals fit the context item budget. The ninth starts another batch.
+        RoutingCase::DefaultBatchLimit => (8, "x".repeat(4_500), None),
         RoutingCase::MessageBatchLimit => (
             9,
-            "x".repeat(44 * 1024),
+            "x".repeat(1024),
             Some(GuardianV3HousekeeperBatchLimit::Messages(
                 NonZeroU32::new(9).expect("positive limit"),
             )),
@@ -191,6 +192,7 @@ async fn routes_captured_originals_and_updates_descriptions(
             "The later message is outside this capture.".repeat(50),
             None,
         ),
+        RoutingCase::Success if original_bytes > 0 => (1, String::new(), None),
         _ => (
             1,
             "The later message is outside this capture.".repeat(8),
@@ -355,7 +357,7 @@ async fn routes_captured_originals_and_updates_descriptions(
     };
     if original_bytes > 0 {
         assert!(routed.is_err());
-        assert_eq!(housekeeper.cursor(), &initial_cursor);
+        assert_eq!(housekeeper.cursor(), initial_cursor);
         assert_eq!(housekeeper.cursor().pending(&snapshot)?.len(), 1);
         assert!(response.requests().is_empty());
         test.codex.shutdown_and_wait().await?;
