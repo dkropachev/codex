@@ -209,17 +209,22 @@ impl CommandPopup {
     }
 
     fn select_default(&mut self) {
-        let items = self.filtered_items();
+        let filtered;
+        let first = if self.command_filter.is_empty() {
+            self.unfiltered_items().next()
+        } else {
+            filtered = self.filtered_items();
+            filtered.first()
+        };
+        let selected_idx = match first {
+            Some(CommandItem::Builtin(
+                cmd @ (SlashCommand::Exit | SlashCommand::Quit | SlashCommand::Logout),
+            )) if !self.command_filter.eq_ignore_ascii_case(cmd.command()) => None,
+            Some(_) => Some(0),
+            None => None,
+        };
         self.state.reset();
-        if let Some(CommandItem::Builtin(
-            cmd @ (SlashCommand::Exit | SlashCommand::Quit | SlashCommand::Logout),
-        )) = items.first()
-            && !self.command_filter.eq_ignore_ascii_case(cmd.command())
-        {
-            return;
-        }
-        self.state.selected_idx = Some(0);
-        self.state.clamp_selection(items.len());
+        self.state.selected_idx = selected_idx;
     }
 
     /// Determine the preferred height of the popup for a given width.
@@ -236,22 +241,22 @@ impl CommandPopup {
         )
     }
 
+    fn unfiltered_items(&self) -> impl Iterator<Item = &CommandItem> {
+        self.commands.iter().filter(|&command| {
+            !matches!(command, CommandItem::Builtin(cmd) if ALIAS_COMMANDS.iter().any(|(alias, _)| alias == cmd))
+                && self.unavailable_reason(command).is_none()
+        })
+    }
+
     /// Preserve usage order within each match tier and compute highlight indices.
     fn filtered(&self) -> Vec<(CommandItem, Option<Vec<usize>>)> {
         let filter = self.command_filter.as_str();
-        let mut out: Vec<(CommandItem, Option<Vec<usize>>)> = Vec::new();
         if filter.is_empty() {
-            for command in self.commands.iter() {
-                if matches!(command, CommandItem::Builtin(cmd) if ALIAS_COMMANDS.iter().any(|(alias, _)| alias == cmd))
-                {
-                    continue;
-                }
-                if self.unavailable_reason(command).is_some() {
-                    continue;
-                }
-                out.push((command.clone(), None));
-            }
-            return out;
+            return self
+                .unfiltered_items()
+                .cloned()
+                .map(|item| (item, None))
+                .collect();
         }
 
         let filter_lower = filter.to_lowercase();
@@ -307,12 +312,11 @@ impl CommandPopup {
             exact.splice(idx + 1..idx + 1, option_rows);
         }
 
-        out.extend(exact);
-        out.extend(prefix);
+        exact.extend(prefix);
         if self.side_conversation_active || self.disconnected {
-            out.sort_by_key(|(item, _)| self.unavailable_reason(item).is_some());
+            exact.sort_by_key(|(item, _)| self.unavailable_reason(item).is_some());
         }
-        out
+        exact
     }
 
     pub(crate) fn filtered_items(&self) -> Vec<CommandItem> {
