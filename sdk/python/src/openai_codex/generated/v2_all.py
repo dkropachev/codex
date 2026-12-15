@@ -2982,6 +2982,7 @@ class MisalignmentSteer(BaseModel):
 
 class ModeKind(Enum):
     plan = "plan"
+    workflow = "workflow"
     default = "default"
 
 
@@ -3119,8 +3120,9 @@ class ModelProviderListParams(BaseModel):
     )
 
 
-class ModelRerouteReason(RootModel[Literal["highRiskCyberActivity"]]):
-    root: Literal["highRiskCyberActivity"]
+class ModelRerouteReason(Enum):
+    high_risk_cyber_activity = "highRiskCyberActivity"
+    model_router_policy = "modelRouterPolicy"
 
 
 class ModelReroutedNotification(BaseModel):
@@ -4593,6 +4595,57 @@ class ResponsesApiWebSearchAction(
 
 class ReviewDelivery(Enum):
     inline = "inline"
+    detached = "detached"
+
+
+class ReviewResolveScopeParams(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    thread_id: Annotated[str, Field(alias="threadId")]
+
+
+class ReviewScopeBranch(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    display_name: Annotated[
+        str,
+        Field(alias="displayName", description="Human-readable branch name presented to the user."),
+    ]
+    target: Annotated[
+        str, Field(description="Exact local or remote ref used as the review target.")
+    ]
+
+
+class ReviewScopeCommit(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    sha: str
+    subject: str
+
+
+class ReviewScopePullRequest(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    base_branch: Annotated[
+        str | None,
+        Field(
+            alias="baseBranch",
+            description="Display name of the pull request's base branch, when supplied by GitHub.",
+        ),
+    ] = None
+    base_branch_target: Annotated[
+        str | None,
+        Field(
+            alias="baseBranchTarget",
+            description="Exact local or remote ref for the pull request base, when it resolved unambiguously.",
+        ),
+    ] = None
+    number: Annotated[int, Field(ge=0)]
+    url: str
 
 
 class UncommittedChangesReviewTarget(BaseModel):
@@ -4624,6 +4677,14 @@ class CommitReviewTarget(BaseModel):
     type: Annotated[Literal["commit"], Field(title="CommitReviewTargetType")]
 
 
+class PullRequestReviewTarget(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    type: Annotated[Literal["pullRequest"], Field(title="PullRequestReviewTargetType")]
+    url: str
+
+
 class CustomReviewTarget(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
@@ -4637,6 +4698,7 @@ class ReviewTarget(
         UncommittedChangesReviewTarget
         | BaseBranchReviewTarget
         | CommitReviewTarget
+        | PullRequestReviewTarget
         | CustomReviewTarget
     ]
 ):
@@ -4644,6 +4706,7 @@ class ReviewTarget(
         UncommittedChangesReviewTarget
         | BaseBranchReviewTarget
         | CommitReviewTarget
+        | PullRequestReviewTarget
         | CustomReviewTarget
     )
 
@@ -5693,17 +5756,16 @@ class ThreadClosedNotification(BaseModel):
     thread_id: Annotated[str, Field(alias="threadId")]
 
 
-class ThreadCompactStartParams(BaseModel):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    thread_id: Annotated[str, Field(alias="threadId")]
-
-
 class ThreadCompactStartResponse(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
+    turn_id: Annotated[str | None, Field(alias="turnId")] = None
+
+
+class ThreadCompactStartSource(Enum):
+    manual = "manual"
+    automatic_context_management = "automaticContextManagement"
 
 
 class ThreadDeleteParams(BaseModel):
@@ -6187,6 +6249,7 @@ class ExitedReviewModeThreadItem(BaseModel):
             description="Unix timestamp in milliseconds when the item completed, if recorded.",
         ),
     ] = None
+    finding_count: Annotated[int | None, Field(alias="findingCount", ge=0)] = 0
     id: str
     review: str
     started_at_ms: Annotated[
@@ -7115,6 +7178,23 @@ class ThreadUsageBreakdownGroup(BaseModel):
     total_tokens: Annotated[int | None, Field(alias="totalTokens")] = None
 
 
+class ThreadWorkflowCommandParams(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    input: Annotated[Any, Field(description="Structured workflow input. Must be a JSON object.")]
+    thread_id: Annotated[str, Field(alias="threadId")]
+    workflow_dir: Annotated[
+        str, Field(alias="workflowDir", description="Directory containing the workflow package.")
+    ]
+
+
+class ThreadWorkflowCommandResponse(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+
+
 class TokenUsageBreakdown(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
@@ -7486,6 +7566,52 @@ class WindowsWorldWritableWarningNotification(BaseModel):
     sample_paths: Annotated[list[str], Field(alias="samplePaths")]
 
 
+class WorkflowCompletionItem(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    description: str | None = None
+    insertion: Annotated[
+        str | None,
+        Field(description="Exact argument text to insert; absent in responses from older servers."),
+    ] = None
+    value: str
+
+
+class WorkflowCompletionMode(Enum):
+    field = "field"
+    value = "value"
+
+
+class WorkflowReleaseIdentity(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    commit: str
+    tag: str | None = None
+    version: str | None = None
+
+
+class WorkflowUpdatePolicy(Enum):
+    prompt = "prompt"
+    automatic = "automatic"
+    manual = "manual"
+
+
+class WorkflowUpdateStatus(Enum):
+    pending = "pending"
+    current = "current"
+    available = "available"
+    error = "error"
+
+
+class WorkflowUpdatesChangedNotification(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    generation: Annotated[int, Field(ge=0)]
+
+
 class WorkspaceMessageType(Enum):
     headline = "headline"
     announcement = "announcement"
@@ -7524,10 +7650,6 @@ class ChatgptAccount(BaseModel):
     ] = None
 
 
-class Account(RootModel[ApiKeyAccount | ChatgptAccount | AmazonBedrockAccount | GcpAccount]):
-    root: ApiKeyAccount | ChatgptAccount | AmazonBedrockAccount | GcpAccount
-
-
 class AccountLoginCompletedNotification(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
@@ -7538,6 +7660,24 @@ class AccountLoginCompletedNotification(BaseModel):
         DesktopOnboardingEntrypoint | None, Field(alias="onboardingEntrypoint")
     ] = None
     success: bool
+
+
+class AccountPoolMember(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    active: bool
+    credits: CreditsSnapshot | None = None
+    email: str | None = None
+    id: str
+    last_error: Annotated[str | None, Field(alias="lastError")] = None
+    plan_type: Annotated[PlanType | None, Field(alias="planType")] = None
+    rate_limit_reset_credit_count: Annotated[
+        int | None, Field(alias="rateLimitResetCreditCount")
+    ] = None
+    regular_remaining: Annotated[int | None, Field(alias="regularRemaining", ge=0)] = None
+    spark_remaining: Annotated[int | None, Field(alias="sparkRemaining", ge=0)] = None
+    unavailable_reason: Annotated[str | None, Field(alias="unavailableReason")] = None
 
 
 class AccountSessionWorkspace(BaseModel):
@@ -7903,17 +8043,6 @@ class ThreadUnarchiveRequest(BaseModel):
     params: ThreadUnarchiveParams
 
 
-class ThreadCompactStartRequest(BaseModel):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    id: RequestId
-    method: Annotated[
-        Literal["thread/compact/start"], Field(title="Thread/compact/startRequestMethod")
-    ]
-    params: ThreadCompactStartParams
-
-
 class ThreadShellCommandRequest(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
@@ -7923,6 +8052,17 @@ class ThreadShellCommandRequest(BaseModel):
         Literal["thread/shellCommand"], Field(title="Thread/shellCommandRequestMethod")
     ]
     params: ThreadShellCommandParams
+
+
+class ThreadWorkflowCommandRequest(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    id: RequestId
+    method: Annotated[
+        Literal["thread/workflowCommand"], Field(title="Thread/workflowCommandRequestMethod")
+    ]
+    params: ThreadWorkflowCommandParams
 
 
 class ThreadApproveGuardianDeniedActionRequest(BaseModel):
@@ -8304,6 +8444,17 @@ class TurnInterruptRequest(BaseModel):
     id: RequestId
     method: Annotated[Literal["turn/interrupt"], Field(title="Turn/interruptRequestMethod")]
     params: TurnInterruptParams
+
+
+class ReviewResolveScopeRequest(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    id: RequestId
+    method: Annotated[
+        Literal["review/resolveScope"], Field(title="Review/resolveScopeRequestMethod")
+    ]
+    params: ReviewResolveScopeParams
 
 
 class ModelListRequest(BaseModel):
@@ -9305,21 +9456,6 @@ class GatewayOAuthReadResponse(BaseModel):
     ] = False
 
 
-class GetAccountResponse(BaseModel):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    account: Account | None = None
-    requires_openai_auth: Annotated[bool, Field(alias="requiresOpenaiAuth")]
-    user_id: Annotated[
-        str | None,
-        Field(
-            alias="userId",
-            description="ChatGPT user ID belonging to this account response, when available.",
-        ),
-    ] = None
-
-
 class GuardianApprovalReview(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
@@ -9379,7 +9515,7 @@ class NetworkAccessGuardianApprovalReviewAction(BaseModel):
     ]
 
 
-class HookMetadata1(BaseModel):
+class HookMetadata(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
@@ -9391,6 +9527,8 @@ class HookMetadata1(BaseModel):
             ge=0,
         ),
     ] = None
+    async_: Annotated[bool, Field(alias="async")]
+    command: str | None = None
     current_hash: Annotated[str, Field(alias="currentHash")]
     display_order: Annotated[int, Field(alias="displayOrder")]
     enabled: bool
@@ -9402,131 +9540,18 @@ class HookMetadata1(BaseModel):
         ),
     ] = None
     event_name: Annotated[HookEventName, Field(alias="eventName")]
+    handler_type: Annotated[HookHandlerType, Field(alias="handlerType")]
     is_managed: Annotated[bool, Field(alias="isManaged")]
     key: str
     matcher: str | None = None
     plugin_id: Annotated[str | None, Field(alias="pluginId")] = None
+    server: str | None = None
     source: HookSource
     source_path: Annotated[AbsolutePathBuf, Field(alias="sourcePath")]
     status_message: Annotated[str | None, Field(alias="statusMessage")] = None
     timeout_sec: Annotated[int, Field(alias="timeoutSec", ge=0)]
+    tool: str | None = None
     trust_status: Annotated[HookTrustStatus, Field(alias="trustStatus")]
-    async_: Annotated[bool | None, Field(alias="async")] = False
-    command: str
-    handler_type: Annotated[Literal["command"], Field(alias="handlerType")]
-
-
-class HookMetadata2(BaseModel):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    additional_context_limit: Annotated[
-        int | None,
-        Field(
-            alias="additionalContextLimit",
-            description="Configured `additionalContext` spill threshold. `null` uses 2,500 approximate tokens. Only command hooks support `0` (no spill) or values above 10,000.",
-            ge=0,
-        ),
-    ] = None
-    current_hash: Annotated[str, Field(alias="currentHash")]
-    display_order: Annotated[int, Field(alias="displayOrder")]
-    enabled: bool
-    environment_id: Annotated[
-        str | None,
-        Field(
-            alias="environmentId",
-            description="The owning execution environment, if this hook came from its requirements.",
-        ),
-    ] = None
-    event_name: Annotated[HookEventName, Field(alias="eventName")]
-    is_managed: Annotated[bool, Field(alias="isManaged")]
-    key: str
-    matcher: str | None = None
-    plugin_id: Annotated[str | None, Field(alias="pluginId")] = None
-    source: HookSource
-    source_path: Annotated[AbsolutePathBuf, Field(alias="sourcePath")]
-    status_message: Annotated[str | None, Field(alias="statusMessage")] = None
-    timeout_sec: Annotated[int, Field(alias="timeoutSec", ge=0)]
-    trust_status: Annotated[HookTrustStatus, Field(alias="trustStatus")]
-    handler_type: Annotated[Literal["mcpTool"], Field(alias="handlerType")]
-    server: str
-    tool: str
-
-
-class PromptHookMetadata(BaseModel):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    additional_context_limit: Annotated[
-        int | None,
-        Field(
-            alias="additionalContextLimit",
-            description="Configured `additionalContext` spill threshold. `null` uses 2,500 approximate tokens. Only command hooks support `0` (no spill) or values above 10,000.",
-            ge=0,
-        ),
-    ] = None
-    current_hash: Annotated[str, Field(alias="currentHash")]
-    display_order: Annotated[int, Field(alias="displayOrder")]
-    enabled: bool
-    environment_id: Annotated[
-        str | None,
-        Field(
-            alias="environmentId",
-            description="The owning execution environment, if this hook came from its requirements.",
-        ),
-    ] = None
-    event_name: Annotated[HookEventName, Field(alias="eventName")]
-    is_managed: Annotated[bool, Field(alias="isManaged")]
-    key: str
-    matcher: str | None = None
-    plugin_id: Annotated[str | None, Field(alias="pluginId")] = None
-    source: HookSource
-    source_path: Annotated[AbsolutePathBuf, Field(alias="sourcePath")]
-    status_message: Annotated[str | None, Field(alias="statusMessage")] = None
-    timeout_sec: Annotated[int, Field(alias="timeoutSec", ge=0)]
-    trust_status: Annotated[HookTrustStatus, Field(alias="trustStatus")]
-    handler_type: Annotated[Literal["prompt"], Field(alias="handlerType")]
-
-
-class AgentHookMetadata(BaseModel):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    additional_context_limit: Annotated[
-        int | None,
-        Field(
-            alias="additionalContextLimit",
-            description="Configured `additionalContext` spill threshold. `null` uses 2,500 approximate tokens. Only command hooks support `0` (no spill) or values above 10,000.",
-            ge=0,
-        ),
-    ] = None
-    current_hash: Annotated[str, Field(alias="currentHash")]
-    display_order: Annotated[int, Field(alias="displayOrder")]
-    enabled: bool
-    environment_id: Annotated[
-        str | None,
-        Field(
-            alias="environmentId",
-            description="The owning execution environment, if this hook came from its requirements.",
-        ),
-    ] = None
-    event_name: Annotated[HookEventName, Field(alias="eventName")]
-    is_managed: Annotated[bool, Field(alias="isManaged")]
-    key: str
-    matcher: str | None = None
-    plugin_id: Annotated[str | None, Field(alias="pluginId")] = None
-    source: HookSource
-    source_path: Annotated[AbsolutePathBuf, Field(alias="sourcePath")]
-    status_message: Annotated[str | None, Field(alias="statusMessage")] = None
-    timeout_sec: Annotated[int, Field(alias="timeoutSec", ge=0)]
-    trust_status: Annotated[HookTrustStatus, Field(alias="trustStatus")]
-    handler_type: Annotated[Literal["agent"], Field(alias="handlerType")]
-
-
-class HookMetadata(
-    RootModel[HookMetadata1 | HookMetadata2 | PromptHookMetadata | AgentHookMetadata]
-):
-    root: HookMetadata1 | HookMetadata2 | PromptHookMetadata | AgentHookMetadata
 
 
 class HookOutputEntry(BaseModel):
@@ -9655,6 +9680,18 @@ class LoginAccountParams(
         | AmazonBedrockAccessKeysLoginAccountParams,
         Field(title="LoginAccountParams"),
     ]
+
+
+class ManagedWorkflowInfo(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    dismissed_release: Annotated[
+        WorkflowReleaseIdentity | None, Field(alias="dismissedRelease")
+    ] = None
+    installed: WorkflowReleaseIdentity
+    policy: WorkflowUpdatePolicy
+    source: str
 
 
 class McpResourceReadParams(BaseModel):
@@ -10247,6 +10284,43 @@ class ConfigurationUpdateResponseItem(BaseModel):
     ]
 
 
+class ReviewResolveScopeResponse(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    branches: Annotated[
+        list[str],
+        Field(
+            description="Available explicit base-branch targets, with the preferred target first."
+        ),
+    ]
+    commits: Annotated[
+        list[ReviewScopeCommit],
+        Field(description="Recent commits in the selected checkout, newest first."),
+    ]
+    current_branch: Annotated[
+        str | None,
+        Field(
+            alias="currentBranch",
+            description="Currently checked-out branch, or `null` for a detached head or non-repository cwd.",
+        ),
+    ] = None
+    default_branch: Annotated[
+        ReviewScopeBranch | None,
+        Field(
+            alias="defaultBranch",
+            description="Detected repository default branch, when one was found.",
+        ),
+    ] = None
+    pull_request: Annotated[
+        ReviewScopePullRequest | None,
+        Field(
+            alias="pullRequest",
+            description="Open pull request associated with the selected checkout, when one was found.",
+        ),
+    ] = None
+
+
 class ReviewStartParams(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
@@ -10254,7 +10328,7 @@ class ReviewStartParams(BaseModel):
     delivery: Annotated[
         ReviewDelivery | None,
         Field(
-            description="Reviews run inline on the supplied thread. Omit this field or pass `inline`. To review on a separate thread, start a thread first and use its id."
+            description="Where to run the review: inline (default) on the current thread or detached on a new thread (returned in `reviewThreadId`)."
         ),
     ] = None
     target: ReviewTarget
@@ -10303,6 +10377,23 @@ class ScheduledTaskSummary(BaseModel):
     name: str
     prompt: str
     schedule: ScheduledTaskSchedule
+
+
+class WorkflowUpdatesChangedServerNotification(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    emitted_at_ms: Annotated[
+        int | None,
+        Field(
+            alias="emittedAtMs",
+            description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
+        ),
+    ] = None
+    method: Annotated[
+        Literal["workflow/updatesChanged"], Field(title="Workflow/updatesChangedNotificationMethod")
+    ]
+    params: WorkflowUpdatesChangedNotification
 
 
 class ThreadStatusChangedServerNotification(BaseModel):
@@ -11003,6 +11094,17 @@ class SubAgentSource(
     root: SubAgentSourceValue | ThreadSpawnSubAgentSource | OtherSubAgentSource
 
 
+class ThreadCompactStartParams(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    source: Annotated[
+        ThreadCompactStartSource | None,
+        Field(description="Identifies what initiated the compaction. Omission defaults to manual."),
+    ] = None
+    thread_id: Annotated[str, Field(alias="threadId")]
+
+
 class ThreadForkParams(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
@@ -11440,7 +11542,7 @@ class ThreadRealtimeFrameChannels(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    voice_transcript: ThreadRealtimeVoiceTranscript
+    voice_transcript: Annotated[ThreadRealtimeVoiceTranscript, Field(alias="voiceTranscript")]
 
 
 class FrameThreadRealtimeItem(BaseModel):
@@ -11731,6 +11833,13 @@ class ThreadTokenUsageUpdatedNotification(BaseModel):
     thread_id: Annotated[str, Field(alias="threadId")]
     token_usage: Annotated[ThreadTokenUsage, Field(alias="tokenUsage")]
     turn_id: Annotated[str, Field(alias="turnId")]
+    usage_after_compaction_item_id: Annotated[
+        str | None,
+        Field(
+            alias="usageAfterCompactionItemId",
+            description="Present on attachment replay when the persisted usage follows this completed item.",
+        ),
+    ] = None
 
 
 class ThreadTurnsListParams(BaseModel):
@@ -11850,6 +11959,28 @@ class WindowsSandboxSetupCompletedNotification(BaseModel):
     success: bool
 
 
+class WorkflowSummary(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    command: str
+    description: str
+    id: str
+    managed: ManagedWorkflowInfo | None = None
+    path: Annotated[str, Field(description="A local path on the app-server host.")]
+
+
+class WorkflowUpdateEntry(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    dismissed: bool
+    error: str | None = None
+    id: str
+    release: WorkflowReleaseIdentity | None = None
+    status: WorkflowUpdateStatus
+
+
 class WorkspaceMessage(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
@@ -11871,6 +12002,24 @@ class WorkspaceMessage(BaseModel):
     message_body: Annotated[str, Field(alias="messageBody")]
     message_id: Annotated[str, Field(alias="messageId")]
     message_type: Annotated[WorkspaceMessageType, Field(alias="messageType")]
+
+
+class ChatgptPoolAccount(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    active_account_id: Annotated[str | None, Field(alias="activeAccountId")] = None
+    id: str
+    members: list[AccountPoolMember]
+    type: Annotated[Literal["chatgptPool"], Field(title="ChatgptPoolAccountType")]
+
+
+class Account(
+    RootModel[
+        ApiKeyAccount | ChatgptAccount | ChatgptPoolAccount | AmazonBedrockAccount | GcpAccount
+    ]
+):
+    root: ApiKeyAccount | ChatgptAccount | ChatgptPoolAccount | AmazonBedrockAccount | GcpAccount
 
 
 class AccountRateLimitsUpdatedNotification(BaseModel):
@@ -12028,6 +12177,17 @@ class ThreadGoalClearRequest(BaseModel):
     id: RequestId
     method: Annotated[Literal["thread/goal/clear"], Field(title="Thread/goal/clearRequestMethod")]
     params: ThreadGoalClearParams
+
+
+class ThreadCompactStartRequest(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    id: RequestId
+    method: Annotated[
+        Literal["thread/compact/start"], Field(title="Thread/compact/startRequestMethod")
+    ]
+    params: ThreadCompactStartParams
 
 
 class ThreadListRequest(BaseModel):
@@ -12410,6 +12570,21 @@ class GetAccountRateLimitsResponse(BaseModel):
     ] = None
 
 
+class GetAccountResponse(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    account: Account | None = None
+    requires_openai_auth: Annotated[bool, Field(alias="requiresOpenaiAuth")]
+    user_id: Annotated[
+        str | None,
+        Field(
+            alias="userId",
+            description="ChatGPT user ID belonging to this account response, when available.",
+        ),
+    ] = None
+
+
 class GetAccountTokenUsageResponse(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
@@ -12465,6 +12640,14 @@ class ListMcpServerStatusResponse(BaseModel):
             description="Opaque cursor to pass to the next call to continue after the last item. If None, there are no more items to return.",
         ),
     ] = None
+
+
+class ManagedWorkflowEntry(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    id: str
+    managed: ManagedWorkflowInfo
 
 
 class ModelProviderConfigWriteResponse(BaseModel):
@@ -13554,7 +13737,11 @@ class ReviewStartResponse(BaseModel):
         populate_by_name=True,
     )
     review_thread_id: Annotated[
-        str, Field(alias="reviewThreadId", description="The thread id supplied to `review/start`.")
+        str,
+        Field(
+            alias="reviewThreadId",
+            description="The thread where the review runs; detached reviews return a new thread id.",
+        ),
     ]
     turn: Turn
 
@@ -14111,6 +14298,13 @@ class TurnStartParams(BaseModel):
             description="Override the service tier only when this request starts a new turn. Use \"default\" for standard speed. Omitted or null inherits the thread's tier. Does not change the thread's tier or a turn being steered.",
         ),
     ] = None
+    start_if_idle: Annotated[
+        bool | None,
+        Field(
+            alias="startIfIdle",
+            description="Start a new turn only if the thread is idle. When false or omitted, preserve the default start-or-steer behavior.",
+        ),
+    ] = None
     summary: Annotated[
         ReasoningSummary | None,
         Field(description="Override the reasoning summary for this turn and subsequent turns."),
@@ -14181,6 +14375,7 @@ class ClientRequest(
         | ThreadUnarchiveRequest
         | ThreadCompactStartRequest
         | ThreadShellCommandRequest
+        | ThreadWorkflowCommandRequest
         | ThreadApproveGuardianDeniedActionRequest
         | ThreadRevertRequest
         | ThreadListRequest
@@ -14228,6 +14423,7 @@ class ClientRequest(
         | TurnSteerRequest
         | TurnInterruptRequest
         | ReviewStartRequest
+        | ReviewResolveScopeRequest
         | ModelListRequest
         | AccountGatewayOAuthReadRequest
         | AccountGatewayOAuthLoginRequest
@@ -14294,6 +14490,7 @@ class ClientRequest(
         | ThreadUnarchiveRequest
         | ThreadCompactStartRequest
         | ThreadShellCommandRequest
+        | ThreadWorkflowCommandRequest
         | ThreadApproveGuardianDeniedActionRequest
         | ThreadRevertRequest
         | ThreadListRequest
@@ -14341,6 +14538,7 @@ class ClientRequest(
         | TurnSteerRequest
         | TurnInterruptRequest
         | ReviewStartRequest
+        | ReviewResolveScopeRequest
         | ModelListRequest
         | AccountGatewayOAuthReadRequest
         | AccountGatewayOAuthLoginRequest
@@ -14586,6 +14784,7 @@ class ThreadSearchPartialServerNotification(BaseModel):
 class ServerNotification(
     RootModel[
         ErrorServerNotification
+        | WorkflowUpdatesChangedServerNotification
         | ThreadStartedServerNotification
         | ThreadStatusChangedServerNotification
         | ThreadReadStateChangedServerNotification
@@ -14676,6 +14875,7 @@ class ServerNotification(
 ):
     root: Annotated[
         ErrorServerNotification
+        | WorkflowUpdatesChangedServerNotification
         | ThreadStartedServerNotification
         | ThreadStatusChangedServerNotification
         | ThreadReadStateChangedServerNotification

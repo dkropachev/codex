@@ -6,6 +6,81 @@
       "description": "A path that is guaranteed to be absolute and normalized (though it is not guaranteed to be canonicalized or exist on the filesystem).\n\nIMPORTANT: When deserializing an `AbsolutePathBuf`, a base path must be set using [AbsolutePathBufGuard::new]. If no base path is set, the deserialization will fail unless the path being deserialized is already absolute.",
       "type": "string"
     },
+    "AccountPoolDefinitionToml": {
+      "additionalProperties": false,
+      "properties": {
+        "accounts": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "auto_consume_credits": {
+          "default": false,
+          "description": "Allow routing to members that require credits after included quota is exhausted.",
+          "type": "boolean"
+        },
+        "auto_consume_resets": {
+          "default": false,
+          "description": "Allow error-triggered redemption of on-demand resets.",
+          "type": "boolean"
+        },
+        "fallback_priority": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/AccountPoolFallbackPriorityToml"
+            }
+          ],
+          "default": "resets_first"
+        },
+        "policy": {
+          "$ref": "#/definitions/AccountPoolPolicyToml"
+        },
+        "provider": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "accounts",
+        "policy",
+        "provider"
+      ],
+      "type": "object"
+    },
+    "AccountPoolFallbackPriorityToml": {
+      "enum": [
+        "resets_first",
+        "credits_first"
+      ],
+      "type": "string"
+    },
+    "AccountPoolPolicyToml": {
+      "enum": [
+        "drain",
+        "load_balance"
+      ],
+      "type": "string"
+    },
+    "AccountPoolToml": {
+      "additionalProperties": false,
+      "properties": {
+        "default_pool": {
+          "type": "string"
+        },
+        "enabled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "pools": {
+          "additionalProperties": {
+            "$ref": "#/definitions/AccountPoolDefinitionToml"
+          },
+          "default": {},
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
     "AgentRoleToml": {
       "additionalProperties": false,
       "properties": {
@@ -320,6 +395,14 @@
         }
       },
       "type": "object"
+    },
+    "ArtifactStyle": {
+      "description": "Whether artifact-like generated text should follow the ordinary response style.",
+      "enum": [
+        "normal",
+        "follow_response"
+      ],
+      "type": "string"
     },
     "AskForApproval": {
       "description": "Determines the conditions under which the user is consulted to approve running the command proposed by Codex.",
@@ -811,6 +894,9 @@
         "approvals_reviewer": {
           "$ref": "#/definitions/ApprovalsReviewer"
         },
+        "artifact_style": {
+          "$ref": "#/definitions/ArtifactStyle"
+        },
         "chatgpt_base_url": {
           "type": "string"
         },
@@ -1009,6 +1095,9 @@
             "cwd_relative_turn_diffs": {
               "type": "boolean"
             },
+            "cyber_policy_auto_recovery": {
+              "type": "boolean"
+            },
             "daemon_auto_start": {
               "type": "boolean"
             },
@@ -1046,6 +1135,9 @@
               "type": "boolean"
             },
             "enable_request_compression": {
+              "type": "boolean"
+            },
+            "exec_output_compaction": {
               "type": "boolean"
             },
             "exec_permission_approvals": {
@@ -1468,7 +1560,7 @@
             "tool_registry": {
               "$ref": "#/definitions/ToolRegistryConfigToml"
             },
-            "tool_search": {
+            "tool_router": {
               "type": "boolean"
             },
             "tool_search_always_defer_mcp_tools": {
@@ -1555,6 +1647,9 @@
             "windows_sandbox_service": {
               "type": "boolean"
             },
+            "workflows": {
+              "type": "boolean"
+            },
             "workspace_dependencies": {
               "type": "boolean"
             },
@@ -1630,6 +1725,9 @@
         },
         "plan_mode_reasoning_effort": {
           "$ref": "#/definitions/ReasoningEffort"
+        },
+        "response_style": {
+          "$ref": "#/definitions/ResponseStyle"
         },
         "sandbox_mode": {
           "$ref": "#/definitions/SandboxMode"
@@ -1839,6 +1937,33 @@
         "external"
       ],
       "type": "string"
+    },
+    "DebugConfigLockToml": {
+      "additionalProperties": false,
+      "properties": {
+        "allow_codex_version_mismatch": {
+          "type": "boolean"
+        },
+        "export_dir": {
+          "$ref": "#/definitions/AbsolutePathBuf"
+        },
+        "load_path": {
+          "$ref": "#/definitions/AbsolutePathBuf"
+        },
+        "save_fields_resolved_from_model_catalog": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "DebugToml": {
+      "additionalProperties": false,
+      "properties": {
+        "config_lockfile": {
+          "$ref": "#/definitions/DebugConfigLockToml"
+        }
+      },
+      "type": "object"
     },
     "ExperimentalRequestUserInput": {
       "additionalProperties": false,
@@ -3344,6 +3469,121 @@
       },
       "type": "object"
     },
+    "ModelPolicyReasoningEffortToml": {
+      "oneOf": [
+        {
+          "enum": [
+            "none",
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "Preserve the reasoning effort already selected by the parent/default config.",
+          "enum": [
+            "inherit"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "ModelPolicyRouteToml": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "account_pool": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "model_provider": {
+          "type": "string"
+        },
+        "reasoning_effort": {
+          "$ref": "#/definitions/ModelPolicyReasoningEffortToml"
+        },
+        "service_tier": {
+          "$ref": "#/definitions/ServiceTier"
+        }
+      },
+      "type": "object"
+    },
+    "ModelPolicyRuleToml": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "account_pool": {
+          "type": "string"
+        },
+        "max_prompt_bytes": {
+          "description": "Inclusive upper prompt-size bound, in UTF-8 bytes.",
+          "format": "uint",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "min_prompt_bytes": {
+          "description": "Inclusive lower prompt-size bound, in UTF-8 bytes.",
+          "format": "uint",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "model": {
+          "type": "string"
+        },
+        "model_provider": {
+          "type": "string"
+        },
+        "reasoning_effort": {
+          "$ref": "#/definitions/ModelPolicyReasoningEffortToml"
+        },
+        "service_tier": {
+          "$ref": "#/definitions/ServiceTier"
+        },
+        "source": {
+          "default": null,
+          "description": "Source selector, for example `subagent`, `subagent.review`, `module.memory_consolidation`, or `*`. Accepts one selector or a list.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "ModelPolicyToml": {
+      "additionalProperties": false,
+      "properties": {
+        "default_route": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/ModelPolicyRouteToml"
+            }
+          ],
+          "default": null
+        },
+        "enabled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "rules": {
+          "default": [],
+          "items": {
+            "$ref": "#/definitions/ModelPolicyRuleToml"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "ModelProviderAuthInfo": {
       "additionalProperties": false,
       "description": "Configuration for obtaining a provider bearer token from a command.",
@@ -3583,6 +3823,431 @@
           ],
           "default": "responses",
           "description": "Which wire protocol this provider expects."
+        }
+      },
+      "type": "object"
+    },
+    "ModelRouterBiasRuleToml": {
+      "additionalProperties": false,
+      "properties": {
+        "except_tasks": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "id": {
+          "type": "string"
+        },
+        "models": {
+          "default": [],
+          "items": {
+            "$ref": "#/definitions/ModelRouterModelSelectorToml"
+          },
+          "type": "array"
+        },
+        "score_bias": {
+          "format": "double",
+          "type": "number"
+        },
+        "tasks": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "score_bias"
+      ],
+      "type": "object"
+    },
+    "ModelRouterBiasToml": {
+      "additionalProperties": false,
+      "properties": {
+        "rules": {
+          "default": [],
+          "items": {
+            "$ref": "#/definitions/ModelRouterBiasRuleToml"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "ModelRouterCandidateToml": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "account_pool": {
+          "type": "string"
+        },
+        "cached_input_price_per_million": {
+          "format": "double",
+          "type": "number"
+        },
+        "id": {
+          "type": "string"
+        },
+        "input_price_per_million": {
+          "format": "double",
+          "type": "number"
+        },
+        "intelligence_score": {
+          "format": "double",
+          "type": "number"
+        },
+        "median_latency_ms": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "model": {
+          "type": "string"
+        },
+        "model_provider": {
+          "type": "string"
+        },
+        "output_price_per_million": {
+          "format": "double",
+          "type": "number"
+        },
+        "reasoning_effort": {
+          "$ref": "#/definitions/ModelRouterReasoningEffortToml"
+        },
+        "reasoning_output_price_per_million": {
+          "format": "double",
+          "type": "number"
+        },
+        "service_tier": {
+          "$ref": "#/definitions/ServiceTier"
+        },
+        "success_rate": {
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "ModelRouterDiscoveryToml": {
+      "enum": [
+        "curated",
+        "manual",
+        "from_rules"
+      ],
+      "type": "string"
+    },
+    "ModelRouterLifecycleDefaultsToml": {
+      "additionalProperties": false,
+      "properties": {
+        "auto_demote": {
+          "type": "boolean"
+        },
+        "auto_promote": {
+          "type": "boolean"
+        },
+        "cost_budget_usd": {
+          "format": "double",
+          "type": "number"
+        },
+        "min_confidence": {
+          "format": "double",
+          "type": "number"
+        },
+        "min_evaluated": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "min_success_rate": {
+          "format": "double",
+          "type": "number"
+        },
+        "monitoring_shadow_sample_rate_limit": {
+          "format": "double",
+          "type": "number"
+        },
+        "promotion_shadow_sample_rate_limit": {
+          "format": "double",
+          "type": "number"
+        },
+        "shadow_allowed": {
+          "type": "boolean"
+        },
+        "token_budget": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "window": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "ModelRouterLifecycleRuleToml": {
+      "additionalProperties": false,
+      "properties": {
+        "auto_demote": {
+          "type": "boolean"
+        },
+        "auto_promote": {
+          "type": "boolean"
+        },
+        "cost_budget_usd": {
+          "format": "double",
+          "type": "number"
+        },
+        "except_tasks": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "id": {
+          "type": "string"
+        },
+        "min_confidence": {
+          "format": "double",
+          "type": "number"
+        },
+        "min_evaluated": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "min_success_rate": {
+          "format": "double",
+          "type": "number"
+        },
+        "models": {
+          "default": [],
+          "items": {
+            "$ref": "#/definitions/ModelRouterModelSelectorToml"
+          },
+          "type": "array"
+        },
+        "monitoring_shadow_sample_rate_limit": {
+          "format": "double",
+          "type": "number"
+        },
+        "promotion_shadow_sample_rate_limit": {
+          "format": "double",
+          "type": "number"
+        },
+        "shadow_allowed": {
+          "type": "boolean"
+        },
+        "tasks": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "token_budget": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "window": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "ModelRouterLifecycleToml": {
+      "additionalProperties": false,
+      "properties": {
+        "defaults": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/ModelRouterLifecycleDefaultsToml"
+            }
+          ],
+          "default": null
+        },
+        "rules": {
+          "default": [],
+          "items": {
+            "$ref": "#/definitions/ModelRouterLifecycleRuleToml"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "ModelRouterModelRuleToml": {
+      "additionalProperties": false,
+      "properties": {
+        "except_tasks": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "id": {
+          "type": "string"
+        },
+        "models": {
+          "default": [],
+          "items": {
+            "$ref": "#/definitions/ModelRouterModelSelectorToml"
+          },
+          "type": "array"
+        },
+        "tasks": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "type": {
+          "$ref": "#/definitions/ModelRouterModelRuleTypeToml"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    },
+    "ModelRouterModelRuleTypeToml": {
+      "enum": [
+        "require",
+        "exclude"
+      ],
+      "type": "string"
+    },
+    "ModelRouterModelSelectorToml": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "ModelRouterModelsToml": {
+      "additionalProperties": false,
+      "properties": {
+        "rules": {
+          "default": [],
+          "items": {
+            "$ref": "#/definitions/ModelRouterModelRuleToml"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "ModelRouterReasoningEffortToml": {
+      "oneOf": [
+        {
+          "enum": [
+            "none",
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "Preserve the reasoning effort already selected by the parent/default config.",
+          "enum": [
+            "inherit"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "ModelRouterSavingsReferenceToml": {
+      "enum": [
+        "implicit_incumbent"
+      ],
+      "type": "string"
+    },
+    "ModelRouterSubscriptionPricingToml": {
+      "enum": [
+        "amortized_scarce"
+      ],
+      "type": "string"
+    },
+    "ModelRouterToml": {
+      "additionalProperties": false,
+      "properties": {
+        "bias": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/ModelRouterBiasToml"
+            }
+          ],
+          "default": null
+        },
+        "candidates": {
+          "default": [],
+          "items": {
+            "$ref": "#/definitions/ModelRouterCandidateToml"
+          },
+          "type": "array"
+        },
+        "discovery": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/ModelRouterDiscoveryToml"
+            }
+          ],
+          "default": null
+        },
+        "enabled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "lifecycle": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/ModelRouterLifecycleToml"
+            }
+          ],
+          "default": null
+        },
+        "models": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/ModelRouterModelsToml"
+            }
+          ],
+          "default": null
+        },
+        "savings_reference": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/ModelRouterSavingsReferenceToml"
+            }
+          ],
+          "default": null
+        },
+        "subscription_pricing": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/ModelRouterSubscriptionPricingToml"
+            }
+          ],
+          "default": null
         }
       },
       "type": "object"
@@ -4927,6 +5592,14 @@
         }
       ]
     },
+    "ResponseStyle": {
+      "description": "Preferred response length for ordinary Codex chat and status messages.",
+      "enum": [
+        "normal",
+        "terse"
+      ],
+      "type": "string"
+    },
     "ResponsesToml": {
       "additionalProperties": false,
       "properties": {
@@ -5133,6 +5806,13 @@
         }
       },
       "type": "object"
+    },
+    "ServiceTier": {
+      "enum": [
+        "fast",
+        "flex"
+      ],
+      "type": "string"
     },
     "SessionPickerViewMode": {
       "description": "Preferred layout for the resume/fork session picker.",
@@ -5388,6 +6068,14 @@
           "maxLength": 2000,
           "type": "string"
         },
+        "mode": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/TokenBudgetMode"
+            }
+          ],
+          "description": "Select whether context-window metadata identifies the thread or agent name."
+        },
         "reminder_message_template": {
           "description": "Reminder template. `{n_remaining}` is replaced with the tokens remaining before auto-compaction.",
           "maxLength": 2000,
@@ -5406,6 +6094,14 @@
         }
       },
       "type": "object"
+    },
+    "TokenBudgetMode": {
+      "description": "Identity included in the context-window developer message.",
+      "enum": [
+        "thread",
+        "name"
+      ],
+      "type": "string"
     },
     "ToolExposureSurface": {
       "description": "A model-facing surface on which a tool can be exposed.",
@@ -5592,6 +6288,14 @@
           "default": true,
           "description": "Enable animations (welcome screen, shimmer effects, spinners). Defaults to `true`.",
           "type": "boolean"
+        },
+        "auto_handoff_threshold_percent": {
+          "default": null,
+          "description": "Active context use that triggers automatic handoff. Omit to disable it.",
+          "format": "uint8",
+          "maximum": 85.0,
+          "minimum": 71.0,
+          "type": "integer"
         },
         "auto_recap": {
           "default": true,
@@ -8111,12 +8815,35 @@
         }
       ]
     },
+    "WorkflowsToml": {
+      "additionalProperties": false,
+      "description": "Workflow execution settings loaded from config.toml.",
+      "properties": {
+        "output_max_bytes": {
+          "description": "Maximum bytes retained from formatted workflow markdown output.",
+          "format": "uint",
+          "maximum": 32768.0,
+          "minimum": 64.0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
     "WorkspaceRootsToml": {
       "type": "object"
     }
   },
   "description": "Base config deserialized from ~/.codex/config.toml.",
   "properties": {
+    "account_pool": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/AccountPoolToml"
+        }
+      ],
+      "default": null,
+      "description": "Optional logical pools of ChatGPT accounts."
+    },
     "agents": {
       "allOf": [
         {
@@ -8169,6 +8896,14 @@
     "apps_mcp_product_sku": {
       "description": "Optional product SKU forwarded on host-owned Codex Apps MCP requests.",
       "type": "string"
+    },
+    "artifact_style": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/ArtifactStyle"
+        }
+      ],
+      "description": "Whether artifact-like generated text should follow `response_style`."
     },
     "audio": {
       "allOf": [
@@ -8240,6 +8975,14 @@
     "daybreak": {
       "description": "Default Daybreak preference for new threads and non-interactive turns.",
       "type": "boolean"
+    },
+    "debug": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/DebugToml"
+        }
+      ],
+      "description": "Removed config-lock settings retained for configuration compatibility."
     },
     "default_permissions": {
       "description": "Default permissions profile to apply. Names starting with `:` refer to built-in profiles; other names are resolved from the `[permissions]` table.",
@@ -8487,6 +9230,9 @@
         "cwd_relative_turn_diffs": {
           "type": "boolean"
         },
+        "cyber_policy_auto_recovery": {
+          "type": "boolean"
+        },
         "daemon_auto_start": {
           "type": "boolean"
         },
@@ -8524,6 +9270,9 @@
           "type": "boolean"
         },
         "enable_request_compression": {
+          "type": "boolean"
+        },
+        "exec_output_compaction": {
           "type": "boolean"
         },
         "exec_permission_approvals": {
@@ -8946,7 +9695,7 @@
         "tool_registry": {
           "$ref": "#/definitions/ToolRegistryConfigToml"
         },
-        "tool_search": {
+        "tool_router": {
           "type": "boolean"
         },
         "tool_search_always_defer_mcp_tools": {
@@ -9031,6 +9780,9 @@
           "type": "boolean"
         },
         "windows_sandbox_service": {
+          "type": "boolean"
+        },
+        "workflows": {
           "type": "boolean"
         },
         "workspace_dependencies": {
@@ -9252,6 +10004,15 @@
       ],
       "description": "Optional path to a file containing model instructions that will override the built-in instructions for the selected model. Users are STRONGLY DISCOURAGED from using this field, as deviating from the instructions sanctioned by Codex will likely degrade model performance."
     },
+    "model_policy": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/ModelPolicyToml"
+        }
+      ],
+      "default": null,
+      "description": "Optional routing policy for internal model calls."
+    },
     "model_post_turn_compact_threshold_percent": {
       "description": "Percentage of the usable context window that triggers compaction after a final response. Existing auto-compaction limits still apply. Omitted or zero disables turn-end compaction; valid values are 0–100.",
       "format": "uint8",
@@ -9276,6 +10037,15 @@
     },
     "model_reasoning_summary": {
       "$ref": "#/definitions/ReasoningSummary"
+    },
+    "model_router": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/ModelRouterToml"
+        }
+      ],
+      "default": null,
+      "description": "Optional adaptive router for internal model calls."
     },
     "model_verbosity": {
       "allOf": [
@@ -9403,6 +10173,14 @@
       ],
       "default": null,
       "description": "Experimental / do not use. Realtime websocket session selection. `version` controls v1/v2 and `type` controls conversational/transcription."
+    },
+    "response_style": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/ResponseStyle"
+        }
+      ],
+      "description": "Preferred response length for ordinary Codex chat and status messages."
     },
     "responses": {
       "allOf": [
@@ -9543,6 +10321,14 @@
       ],
       "default": null,
       "description": "Windows-specific configuration."
+    },
+    "workflows": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/WorkflowsToml"
+        }
+      ],
+      "description": "Workflow execution settings."
     }
   },
   "title": "ConfigToml",

@@ -4191,7 +4191,8 @@ impl ChatComposer {
             self.popups.restricted_input_mode == Some(RestrictedInputMode::Disconnected);
         // Completing `/q` offline must not erase the rest of a draft like `/question`.
         let is_editing_slash_command_name = caret_on_first_line
-            && (!disconnected || command_filter_text.as_deref() == Some(self.draft.textarea.text().trim_end()))
+            && (!disconnected
+                || command_filter_text.as_deref() == Some(self.draft.textarea.text().trim_end()))
             && self
                 .slash_input()
                 .is_editing_command_name(&first_line, cursor);
