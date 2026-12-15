@@ -106,7 +106,7 @@ async fn workflow_slash_enters_mode_and_submits_mocked_ai_turn() -> Result<()> {
     .await?;
 
     writer
-        .send(b"TUI workflow mode e2e prompt".to_vec())
+        .send(b"\x1b[200~TUI workflow mode e2e prompt\x1b[201~".to_vec())
         .await?;
     wait_for_screen(&mut output_rx, &mut screen, "prompt draft", |contents| {
         contents.contains("TUI workflow mode e2e prompt")
