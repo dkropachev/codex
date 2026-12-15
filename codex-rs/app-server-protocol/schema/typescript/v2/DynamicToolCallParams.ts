@@ -8,4 +8,4 @@ export type DynamicToolCallParams = {
 /**
  * Optional response format supported by the runtime serving this call.
  */
-supportedResultFormat?: DynamicToolResultFormat, threadId: string, turnId: string, callId: string, namespace: string | null, tool: string, arguments: JsonValue, };
+supportedResultFormat: DynamicToolResultFormat | null, threadId: string, turnId: string, callId: string, namespace: string | null, tool: string, arguments: JsonValue, };

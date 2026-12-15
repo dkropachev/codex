@@ -5408,9 +5408,11 @@ fn dynamic_tool_call_advertises_native_result_format() {
     let without_format = serde_json::json!({"threadId":"t","turnId":"u","callId":"c","namespace":null,"tool":"lookup","arguments":{}});
     let mut params: super::DynamicToolCallParams =
         serde_json::from_value(without_format.clone()).unwrap();
-    assert_eq!(serde_json::to_value(&params).unwrap(), without_format);
-    params.supported_result_format = Some(super::DynamicToolResultFormat::StructuredContent);
     let mut expected = without_format;
+    expected["supportedResultFormat"] = serde_json::Value::Null;
+    assert_eq!(serde_json::to_value(&params).unwrap(), expected);
+
+    params.supported_result_format = Some(super::DynamicToolResultFormat::StructuredContent);
     expected["supportedResultFormat"] = serde_json::json!("structuredContent");
     assert_eq!(serde_json::to_value(params).unwrap(), expected);
 }

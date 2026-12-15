@@ -1810,8 +1810,6 @@ pub enum DynamicToolResultFormat {
 #[ts(export_to = "v2/")]
 pub struct DynamicToolCallParams {
     /// Optional response format supported by the runtime serving this call.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
     pub supported_result_format: Option<DynamicToolResultFormat>,
     pub thread_id: String,
     pub turn_id: String,
@@ -1886,11 +1884,13 @@ pub enum DynamicToolCallResult {
     ContentItems(DynamicToolCallResponse),
     StructuredContent {
         #[serde(rename = "structuredContent")]
+        #[ts(rename = "structuredContent")]
         structured_content: JsonValue,
         success: bool,
     },
     Error {
         #[serde(rename = "errorMessage")]
+        #[ts(rename = "errorMessage")]
         error_message: String,
         #[schemars(schema_with = "dynamic_tool_error_success_schema")]
         #[ts(type = "false")]
