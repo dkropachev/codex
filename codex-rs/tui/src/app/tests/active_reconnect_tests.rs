@@ -608,7 +608,7 @@ async fn reconnect_reconciles_offscreen_pending_profile_before_restoring_permiss
         .collect::<Vec<_>>();
     assert_snapshot!(choices.join("\n"), @r"
       /compact  summarize conversation to prevent hitting the context limit
-    › /config   configure Codex preferences
+    › /config   plan Codex configuration changes
     ");
     app.handle_tui_event(&mut tui, &mut session, TuiEvent::Key(KeyCode::Tab.into()))
         .await?;

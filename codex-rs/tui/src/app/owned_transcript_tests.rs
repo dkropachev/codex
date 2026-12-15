@@ -1981,7 +1981,7 @@ async fn fullscreen_composer_mouse_copy_and_input_ownership() -> Result<()> {
         },
         ClipboardPasteContext::Composer,
     );
-    assert!(!tui.clipboard.is_busy());
+    assert!(app.pending_right_click_paste.is_none());
     app.render_owned_transcript(&mut tui, size)?;
     let cursor = tui.terminal.last_known_cursor_pos;
     let draft = app.chat_widget.capture_thread_input_state();

@@ -461,12 +461,12 @@ fn disconnected_popup_requires_navigation_when_the_selection_disappears() {
     composer.sync_popups();
     assert_eq!(
         composer.handle_key_event(KeyCode::Enter.into()).0,
-        InputResult::Command(SlashCommand::Config)
+        InputResult::Command(SlashCommand::Preferences)
     );
 }
 
 #[test]
-fn disconnected_input_dispatches_local_config_command() {
+fn disconnected_input_dispatches_local_preferences_command() {
     let (mut composer, _) = new_test_composer();
     composer.set_text_content("/preferences".into(), Vec::new(), Vec::new());
 

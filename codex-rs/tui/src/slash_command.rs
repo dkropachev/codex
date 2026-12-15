@@ -244,7 +244,13 @@ impl SlashCommand {
     pub(crate) fn available_when_disconnected(self) -> bool {
         matches!(
             self,
-            Self::Warnings | Self::Config | Self::Rc | Self::Feedback | Self::Quit | Self::Exit
+            Self::Warnings
+                | Self::Config
+                | Self::Preferences
+                | Self::Rc
+                | Self::Feedback
+                | Self::Quit
+                | Self::Exit
         )
     }
 

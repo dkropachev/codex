@@ -149,7 +149,10 @@ impl CommandPopup {
             workflow_argument_filter: String::new(),
             commands,
             side_conversation_active: flags.side_conversation_active,
-            state: ScrollState::new(),
+            state: ScrollState {
+                selected_idx: Some(0),
+                ..ScrollState::new()
+            },
             daybreak_command_description: flags.daybreak_command_description,
         }
     }
@@ -202,6 +205,9 @@ impl CommandPopup {
             || self.workflow_argument_filter != previous_workflow_argument_filter
         {
             self.state.reset();
+            self.state.selected_idx = Some(0);
+        } else if self.state.selected_idx.is_none() {
+            return;
         }
         let items = self.filtered_items();
         if let Some(CommandItem::Builtin(
