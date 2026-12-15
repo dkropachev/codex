@@ -320,6 +320,7 @@ async fn cloud_fresh_session_refreshes_account_without_project_config() -> Resul
             },
             config: app.config.clone(),
             local_settings: app.local_settings.clone(),
+            summary: None,
             saved_cloud_environment: None,
         };
         let (client, mut commands, _server_events) = CloudClient::channel(/*capacity*/ 1);

@@ -148,7 +148,8 @@ fn missing_catalog_collaboration_message_uses_configured_instructions() {
     let mut model = model_info_from_slug("test-model");
     model.model_messages = Some(ModelMessages {
         collaboration_modes: Some(CollaborationModeMessages {
-            default: Some("catalog default instructions".to_string()),
+            initial: None,
+            default: Some("catalog default instructions".into()),
             plan: None,
         }),
         ..Default::default()

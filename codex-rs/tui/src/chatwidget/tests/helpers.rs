@@ -762,6 +762,17 @@ pub(super) fn handle_entered_review_mode(chat: &mut ChatWidget, review: impl Int
     );
 }
 
+pub(super) fn replay_entered_review_mode(chat: &mut ChatWidget, review: impl Into<String>) {
+    chat.replay_thread_item(
+        AppServerThreadItemPayload::EnteredReviewMode {
+            id: "review-start".to_string(),
+            review: review.into(),
+        },
+        "turn-1".to_string(),
+        ReplayKind::ThreadSnapshot,
+    );
+}
+
 pub(super) fn handle_exited_review_mode(chat: &mut ChatWidget) {
     handle_exited_review_mode_with_findings(chat, /*finding_count*/ 0);
 }

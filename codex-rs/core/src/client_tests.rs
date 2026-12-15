@@ -1606,7 +1606,7 @@ fn provider_rebuild_preserves_prompt_cache_override() -> anyhow::Result<()> {
         PromptCacheKey::Custom("shared-prompt-cache-key".to_string()),
         /*session_id_override*/ None,
         event_sender,
-        /*codex_responses_headers*/ None,
+        &codex_extension_api::ExtensionData::new("test-thread"),
         /*api_key_cyber_access_programs*/
         crate::cyber_access_program::ApiKeyCyberAccessPrograms::Disabled,
         /*required_cyber_access_programs*/ None,
@@ -2119,7 +2119,7 @@ async fn provider_rebuild_preserves_auth_recovery_event_sender() {
         PromptCacheKey::SessionDerived,
         /*session_id_override*/ None,
         event_sender,
-        /*codex_responses_headers*/ None,
+        &codex_extension_api::ExtensionData::new("test-thread"),
         /*api_key_cyber_access_programs*/
         crate::cyber_access_program::ApiKeyCyberAccessPrograms::Disabled,
         /*required_cyber_access_programs*/ None,

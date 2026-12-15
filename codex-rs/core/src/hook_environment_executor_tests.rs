@@ -4,7 +4,6 @@ use super::*;
 use crate::environment_selection::TurnEnvironmentState;
 use crate::session::tests::make_session_and_context;
 use codex_exec_server::Environment;
-use codex_network_proxy::EnvironmentNetworkPolicy;
 use codex_network_proxy::NetworkProxyConfig;
 use codex_protocol::protocol::EnvironmentConfigState;
 use futures::SinkExt;
@@ -60,7 +59,7 @@ async fn launch_metadata_wait_consumes_the_hook_timeout() -> anyhow::Result<()> 
         .expect("ready local fixture")
         .clone();
     let mut config = environment.config().clone();
-    config.network_policy = Some(EnvironmentNetworkPolicy::from_config(
+    config.network_policy = Some(codex_network_proxy::environment_policy_from_config(
         &NetworkProxyConfig::default(),
         /*managed_allowed_domains_only*/ false,
     ));

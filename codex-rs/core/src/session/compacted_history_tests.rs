@@ -142,7 +142,10 @@ async fn compaction_persists_resume_metadata_and_companion_records() {
         RolloutItem::Compacted(compacted),
         RolloutItem::WorldState(saved_world_state),
         RolloutItem::TurnContext(saved_turn_context),
-        RolloutItem::EventMsg(EventMsg::ThreadSettingsApplied(saved_settings)),
+        RolloutItem::EventMsg {
+            event: EventMsg::ThreadSettingsApplied(saved_settings),
+            ..
+        },
     ] = compaction_items.as_slice()
     else {
         panic!("unexpected compaction records: {compaction_items:#?}");

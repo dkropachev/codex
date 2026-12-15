@@ -878,6 +878,11 @@ fn hidden_exec_is_not_reintroduced_and_returning_exec_restores_full_catalog() {
     // Retain identities for removals on return, but require a fresh exec declaration.
     let restored: TopLevelToolsSnapshot =
         serde_json::from_value(serde_json::to_value(empty.unwrap()).unwrap()).unwrap();
+    let hint = ContextualUserFragment::into(IncrementalToolsUpdate(
+        ResolvedIncrementalToolMessages::default()
+            .tool_update_hint
+            .as_cow(),
+    ));
     let namespace_instructions = ContextualUserFragment::into(ToolInstructions::new(
         "The functions namespace no longer has additional instructions.".to_string(),
         "functions".to_string().into(),
@@ -1051,7 +1056,13 @@ fn large_member_removal_preserves_each_name_in_separate_notices() {
             panic!("removal notices must remain standalone text fragments");
         };
         assert!(text.len() <= REMOVAL_NOTICE_BYTES);
-        assert!(text.starts_with(&ResolvedIncrementalToolMessages::default().removed_tools_header));
+        assert!(
+            text.starts_with(
+                ResolvedIncrementalToolMessages::default()
+                    .removed_tools_header
+                    .as_str()
+            )
+        );
         actual_names.extend(
             text.lines()
                 .filter_map(|line| line.strip_prefix("- "))

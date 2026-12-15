@@ -231,6 +231,7 @@ async fn auto_review_denials_are_scoped_to_thread() {
         approvals_reviewer: ApprovalsReviewer::AutoReview,
         permission_profile: PermissionProfile::read_only(),
         active_permission_profile: None,
+        confirmed_permissions: None,
         cwd: test_path_buf("/tmp/project").abs().into(),
         runtime_workspace_roots: vec![test_path_buf("/tmp/project").abs().into()],
         instruction_source_paths: Vec::new(),

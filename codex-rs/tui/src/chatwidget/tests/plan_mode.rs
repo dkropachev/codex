@@ -1585,6 +1585,7 @@ async fn config_slash_command_with_args_submits_prompt_with_proposed_diff_policy
     let configured = crate::session_state::ThreadSessionState {
         read_only_history: false,
         thread_settings_confirmed: true,
+        confirmed_permissions: None,
         primary_environment_cwd: None,
         windows_sandbox_host: crate::app::WindowsSandboxHost::Local,
         thread_id: ThreadId::new(),

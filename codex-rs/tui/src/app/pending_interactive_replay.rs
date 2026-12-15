@@ -325,6 +325,7 @@ mod tests {
         ServerRequest::DynamicToolCall {
             request_id: AppServerRequestId::Integer(6),
             params: DynamicToolCallParams {
+                supported_result_format: None,
                 thread_id: "thread-1".to_string(),
                 turn_id: turn_id.to_string(),
                 call_id: call_id.to_string(),

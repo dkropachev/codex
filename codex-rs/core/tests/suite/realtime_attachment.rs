@@ -259,13 +259,19 @@ async fn initiated_sideband_end_preserves_queued_transcript_in_history() -> Resu
             let full_transcript = format!("user: {text}");
             assert!(
                 history.items.iter().any(|item| match item {
-                    codex_history::RolloutItem::EventMsg(EventMsg::ItemCompleted(event)) => {
+                    codex_history::RolloutItem::EventMsg {
+                        event: EventMsg::ItemCompleted(event),
+                        ..
+                    } => {
                         matches!(&event.item, codex_protocol::items::TurnItem::UserMessage(message)
                         if message.content.iter().any(|input| matches!(input,
                             codex_protocol::user_input::UserInput::Text { text, .. }
                                 if text == &full_transcript)))
                     }
-                    codex_history::RolloutItem::EventMsg(EventMsg::UserMessage(event)) => {
+                    codex_history::RolloutItem::EventMsg {
+                        event: EventMsg::UserMessage(event),
+                        ..
+                    } => {
                         event.message == full_transcript
                     }
                     _ => false,

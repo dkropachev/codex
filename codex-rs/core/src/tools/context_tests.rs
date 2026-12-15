@@ -504,7 +504,7 @@ fn exec_command_tool_output_uses_compacted_model_output_and_metadata() {
 
     let code_mode_result = output.code_mode_result(&payload);
     assert_eq!(
-        code_mode_result,
+        code_mode_result.into_json(),
         json!({
             "chunk_id": "abc123",
             "wall_time_seconds": 1.25,

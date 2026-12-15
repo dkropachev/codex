@@ -973,7 +973,7 @@ async fn cyber_model_full_access_confirmation_popup_snapshots() {
             .find(|model| model.model == current_model)
             .expect("current model");
         model.model_specialty = Some("cyber".to_string());
-        chat.model_catalog = Arc::new(ModelCatalog::new(vec![model]));
+        chat.model_catalog = Arc::new(ModelCatalog::new(vec![model], /*provider*/ None));
 
         let preset = builtin_approval_presets()
             .into_iter()
