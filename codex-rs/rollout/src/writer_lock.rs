@@ -19,6 +19,10 @@ use tracing::warn;
 
 const WRITER_LOCK_DIR: &str = "thread-writer-locks";
 const COORDINATION_LOCK_FILE: &str = ".coordination.lock";
+#[cfg(not(test))]
+const COORDINATION_LOCK_TIMEOUT: Duration = Duration::from_secs(30);
+#[cfg(test)]
+const COORDINATION_LOCK_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// Coordinates writer ownership within one Codex home.
 pub struct WriterLockCoordinator {
@@ -137,7 +141,7 @@ impl WriterLockCoordinator {
     fn wait_for_coordination(
         try_lock: impl Fn() -> Result<(), fs::TryLockError>,
     ) -> io::Result<()> {
-        let deadline = Instant::now() + Duration::from_secs(/*secs*/ 30);
+        let deadline = Instant::now() + COORDINATION_LOCK_TIMEOUT;
         loop {
             match try_lock() {
                 Ok(()) => return Ok(()),
