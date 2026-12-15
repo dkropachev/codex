@@ -40,14 +40,6 @@ impl SlashCommandItem {
         }
     }
 
-    pub(crate) fn available_in_side_conversation(&self) -> bool {
-        match self {
-            Self::Builtin(cmd) => cmd.available_in_side_conversation(),
-            Self::ServiceTier(_) => false,
-            Self::Workflow(_) => false,
-        }
-    }
-
     pub(crate) fn available_during_task(&self) -> bool {
         match self {
             Self::Builtin(cmd) => cmd.available_during_task(),

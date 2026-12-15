@@ -112,6 +112,7 @@ impl CommandPopup {
         self
     }
 
+    #[cfg(test)]
     pub(crate) fn new(
         flags: CommandPopupFlags,
         service_tier_commands: Vec<ServiceTierCommand>,

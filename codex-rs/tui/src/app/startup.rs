@@ -582,7 +582,7 @@ impl App {
             Some(startup_try!(startup_model(
                 &config,
                 &bootstrap,
-                fresh_start
+                startup_defaults.server_defaults_read
             )))
         };
         let available_models = bootstrap.available_models;
