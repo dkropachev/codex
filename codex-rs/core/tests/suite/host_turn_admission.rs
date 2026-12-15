@@ -379,7 +379,7 @@ async fn injected_child_final_survives_parent_interrupt() -> Result<()> {
     assert!(grant.send(Ok(AgentExecutionGuard::new(()))).is_ok());
     sampling.notified().await;
     let message: ResponseItem = serde_json::from_value(json!({
-        "type": "agent_message", "id": "agent_child-final", "author": "/root/worker", "recipient": "/root",
+        "type": "agent_message", "id": "amsg_child-final", "author": "/root/worker", "recipient": "/root",
         "content": [{"type": "input_text", "text": "Message Type: FINAL_ANSWER\nTask name: /root\nSender: /root/worker\nPayload:\nThe worker finished."}]
     }))?;
     // Injection has acknowledged the final, but the blocked sample has not consumed it.
