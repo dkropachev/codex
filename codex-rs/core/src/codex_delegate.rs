@@ -118,6 +118,7 @@ pub(crate) async fn run_codex_thread_interactive(
         thread_extension_init.insert((*context).clone());
     }
     let spawn_result = Box::pin(Session::spawn(SessionSpawnArgs {
+        child_service_tier: None,
         attached_thread: false,
         startup: Some(Arc::clone(&startup)),
         config,
@@ -143,6 +144,7 @@ pub(crate) async fn run_codex_thread_interactive(
         code_mode_session_provider: Arc::new(codex_code_mode::DisabledCodeModeSessionProvider),
         extensions,
         conversation_history,
+        create_preparation: None,
         resume_preparation: None,
         history_initialization,
         disabled_plugin_ids: (isolation == codex_extension_api::SessionIsolation::Inherit)
@@ -283,6 +285,7 @@ pub(crate) async fn run_codex_thread_one_shot(
     let submission = io
         .submit_turn_input(
             TurnInputRequest::user_input(input).on_start(TurnStartOptions {
+                inferred_workspace_kind: None,
                 direct_only_tool_namespaces: None,
                 prompt_cache_ttl: None,
 

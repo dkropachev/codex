@@ -35,12 +35,6 @@ impl CollaborationModeState {
         custom_model_catalog: bool,
         collaboration_modes_config: CollaborationModesConfig,
     ) -> Self {
-        let catalog_instructions = match mode {
-            None => None,
-            Some(ModeKind::Default) => messages.default.catalog_override(),
-            Some(ModeKind::Plan) => messages.plan.catalog_override(),
-            Some(ModeKind::Workflow) => None,
-        };
         // While collaboration instructions are inactive, preserve only caller text that
         // would win over the catalog. Recognize the fork's rendered Default preset too.
         let supplied = settings.developer_instructions.as_deref().filter(|text| {
@@ -49,6 +43,12 @@ impl CollaborationModeState {
                     || (messages.default.catalog_override().is_none()
                         && !is_builtin_default_mode_instructions(text)))
         });
+        let catalog_instructions = match mode {
+            None if supplied.is_none() => messages.initial.filter(|text| !text.is_empty()),
+            None | Some(ModeKind::Workflow) => None,
+            Some(ModeKind::Default) => messages.default.catalog_override(),
+            Some(ModeKind::Plan) => messages.plan.catalog_override(),
+        };
         let instructions = catalog_instructions.or(supplied).map(str::to_string);
         let instructions = instructions.map(|instructions| {
             if update_plan_enabled {

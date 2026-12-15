@@ -40,6 +40,7 @@ use rand::Rng;
 use rand::rng;
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
 use tracing::warn;
 
 use crate::session::session::Session;
@@ -91,6 +92,7 @@ fn trace_id(id: &str) -> Option<&str> {
     (!id.is_empty() && id.len() <= MAX_TRACE_ID_BYTES).then_some(id)
 }
 
+#[derive(Clone)]
 pub(crate) struct UnifiedExecContext {
     pub session: Arc<Session>,
     pub step_context: Arc<StepContext>,
@@ -175,6 +177,7 @@ struct ArchivedExecOutput {
 }
 
 pub(crate) struct UnifiedExecProcessManager {
+    pub(crate) startup_publications: TaskTracker,
     process_store: Mutex<ProcessStore>,
     max_write_stdin_yield_time_ms: u64,
 }
@@ -182,6 +185,7 @@ pub(crate) struct UnifiedExecProcessManager {
 impl UnifiedExecProcessManager {
     pub(crate) fn new(max_write_stdin_yield_time_ms: u64) -> Self {
         Self {
+            startup_publications: TaskTracker::new(),
             process_store: Mutex::new(ProcessStore::default()),
             max_write_stdin_yield_time_ms: max_write_stdin_yield_time_ms
                 .max(MIN_EMPTY_YIELD_TIME_MS),
@@ -440,7 +444,6 @@ fn compact_candidate_for_response(
 }
 
 #[cfg(test)]
-#[cfg(unix)]
 #[path = "process_tests.rs"]
 mod process_tests;
 #[cfg(test)]

@@ -87,6 +87,14 @@ impl ChatWidget {
         self.flush_answer_stream_with_separator();
         self.flush_interrupt_queue();
         self.flush_active_cell();
+        self.reset_review_mode();
+        self.add_to_history(crate::history_cell::new_review_status_line(
+            "<< Code review finished >>".to_string(),
+        ));
+        self.request_redraw();
+    }
+
+    pub(super) fn reset_review_mode(&mut self) {
         self.review.is_review_mode = false;
         if let Some(saved) = self.review.pre_review_token_info.take() {
             match saved {
@@ -100,10 +108,6 @@ impl ChatWidget {
                 }
             }
         }
-        self.add_to_history(crate::history_cell::new_review_status_line(
-            "<< Code review finished >>".to_string(),
-        ));
-        self.request_redraw();
     }
 
     pub(crate) fn start_review_for_thread(

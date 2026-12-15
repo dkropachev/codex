@@ -110,6 +110,7 @@ mod guardian_authorization_refresh;
 mod guardian_cached_score;
 #[path = "guardian_checkpoint_migration_tests.rs"]
 mod guardian_checkpoint_migration;
+mod guardian_host;
 #[path = "incremental_tool_item_budget_tests.rs"]
 mod incremental_tool_item_budget;
 mod reasoning_replay_metrics;

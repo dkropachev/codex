@@ -79,18 +79,21 @@ fn latest_usage_after_completed_compaction(
 ) -> Option<String> {
     let usage_index = rollout_items
         .iter()
-        .rposition(|item| matches!(item, RolloutItem::EventMsg(EventMsg::TokenCount(_))))?;
-    let latest_completed = rollout_items.iter().rev().find_map(|item| match item {
-        RolloutItem::EventMsg(EventMsg::ItemCompleted(payload)) => {
-            if let TurnItem::ContextCompaction(compaction) = &payload.item {
-                Some(Some(compaction.id.as_str()))
-            } else {
-                None
+        .rposition(|item| matches!(item.event_msg(), Some(EventMsg::TokenCount(_))))?;
+    let latest_completed = rollout_items
+        .iter()
+        .rev()
+        .find_map(|item| match item.event_msg() {
+            Some(EventMsg::ItemCompleted(payload)) => {
+                if let TurnItem::ContextCompaction(compaction) = &payload.item {
+                    Some(Some(compaction.id.as_str()))
+                } else {
+                    None
+                }
             }
-        }
-        RolloutItem::EventMsg(EventMsg::ContextCompacted(_)) => Some(None),
-        _ => None,
-    })?;
+            Some(EventMsg::ContextCompacted(_)) => Some(None),
+            _ => None,
+        })?;
     let last_item_id = turns
         .iter()
         .rev()
@@ -103,7 +106,7 @@ fn latest_usage_after_completed_compaction(
         return None;
     }
     let start_index = rollout_items.iter().rposition(|item| {
-        matches!(item, RolloutItem::EventMsg(EventMsg::ItemStarted(payload))
+        matches!(item.event_msg(), Some(EventMsg::ItemStarted(payload))
             if matches!(&payload.item, TurnItem::ContextCompaction(compaction)
                 if compaction.id.as_str() == last_item_id))
     })?;
@@ -118,16 +121,35 @@ fn latest_token_usage_turn_id_from_rollout_items(
     rollout_items: &[RolloutItem],
     turns: &[Turn],
 ) -> Option<String> {
-    let token_count_index = rollout_items
-        .iter()
-        .rposition(|item| matches!(item, RolloutItem::EventMsg(EventMsg::TokenCount(_))))?;
+    let token_count_index = rollout_items.iter().rposition(|item| {
+        matches!(
+            item,
+            RolloutItem::EventMsg {
+                event: EventMsg::TokenCount(_),
+                ..
+            }
+        )
+    })?;
     let mut builder = ThreadHistoryBuilder::new();
     for item in &rollout_items[..token_count_index] {
         builder.handle_rollout_item(item);
     }
 
     if turns.is_empty() {
-        return builder.active_turn_id_if_explicit();
+        return builder.active_turn_id_if_explicit().or_else(|| {
+            // A compaction checkpoint can cut off TurnStarted. Only trust a
+            // saved context from the turn that owns this count.
+            let start = builder.active_turn_start_index()?;
+            let [RolloutItem::Compacted(_), rest @ ..] = &rollout_items[start..token_count_index]
+            else {
+                return None;
+            };
+            let context = rest.iter().rev().find_map(|item| match item {
+                RolloutItem::TurnContext(context) => Some(context),
+                _ => None,
+            })?;
+            context.turn_id.clone()
+        });
     }
 
     let active_turn_id = builder.active_turn_id()?;

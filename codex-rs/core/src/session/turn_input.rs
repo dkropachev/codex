@@ -22,10 +22,11 @@ use super::input_queue::InputQueueEntry;
 use super::input_queue::SubmittedAdditionalContext;
 use super::session::Session;
 use crate::WithTurnExtensionData;
+use crate::agent::helper_daybreak::goal::GoalDaybreakAdmission;
 use crate::context::ContextualUserFragment;
 use crate::context::GuardianSenderMessages;
+use crate::context::world_state::AdditionalContextState;
 use crate::state::ActiveTurn;
-use crate::state::AdditionalContextFormat;
 use crate::state::TurnState;
 use crate::tasks::RegularTask;
 use codex_features::Feature;
@@ -114,7 +115,7 @@ pub(super) async fn handle_realtime_handoff(
 )]
 async fn handle_inner(
     session: &Arc<Session>,
-    request: WithTurnExtensionData<TurnInputRequest>,
+    mut request: WithTurnExtensionData<TurnInputRequest>,
     mode: TurnInputMode,
     submission_id: String,
     realtime_handoff_id: Option<uuid::Uuid>,
@@ -130,13 +131,19 @@ async fn handle_inner(
         Some(session.acquire_turn_start_lock().await)
     };
     session.conversation.check_history_recovery()?;
+    let goal_daybreak = request
+        .turn_extension_init
+        .as_mut()
+        .and_then(codex_extension_api::ExtensionDataInit::remove::<GoalDaybreakAdmission>);
+    if goal_daybreak.is_some() {
+        // Only Core's goal-specific idle entry point can supply this attachment.
+        // It supplies no other data, so consuming it must not clear host defaults.
+        request.turn_extension_init = None;
+    }
     if request.request.start.service_tier.is_some()
-        && crate::agent::host::host_child_uses_shared_service_tier(session)
+        && let Some(reason) = crate::agent::host::service_tier_override_rejection(session)
     {
-        return Err(CodexErr::InvalidRequest(
-            "per-turn service tier overrides are unavailable for a child using the shared service tier"
-                .into(),
-        ));
+        return Err(CodexErr::InvalidRequest(reason.into()));
     }
     if let SubmittedTurnInput::ResponseItem(item)
     | SubmittedTurnInput::AnnotatedResponseItem(AnnotatedResponseItem { item, .. }) =
@@ -180,6 +187,7 @@ async fn handle_inner(
                 kind,
                 /*expected_previous_turn_id*/ None,
                 realtime_handoff_id,
+                goal_daybreak.filter(|_| kind == TurnStartKind::Automatic),
             )
             .await
         }
@@ -208,6 +216,7 @@ async fn handle_inner(
                 TurnStartKind::Recovery,
                 Some(expected_previous_turn_id),
                 realtime_handoff_id,
+                /*goal_daybreak*/ None,
             )
             .await
         }
@@ -220,6 +229,7 @@ async fn handle_inner(
                 TurnStartKind::User,
                 /*expected_previous_turn_id*/ None,
                 realtime_handoff_id,
+                /*goal_daybreak*/ None,
             )
             .await
         }
@@ -275,6 +285,7 @@ pub(super) async fn handle_recovery(
         TurnStartKind::Recovery,
         /*expected_previous_turn_id*/ None,
         /*realtime_handoff_id*/ None,
+        /*goal_daybreak*/ None,
     )
     .await;
     if let Ok(TurnInputSubmission::Started { turn_id, .. }) = &result {
@@ -467,6 +478,7 @@ async fn start_if_idle(
     kind: TurnStartKind,
     expected_previous_turn_id: Option<String>,
     realtime_handoff_id: Option<uuid::Uuid>,
+    goal_daybreak: Option<Arc<GoalDaybreakAdmission>>,
 ) -> CodexResult<TurnInputSubmission> {
     let WithTurnExtensionData {
         mut request,
@@ -522,7 +534,15 @@ async fn start_if_idle(
         Err(reason) => return Ok(TurnInputSubmission::NotSubmitted { reason }),
     };
 
-    let settings = match PreparedTurnInputSettings::prepare(
+    if session.input_queue.has_trigger_turn_mailbox_items().await {
+        idle_turn::clear(session, &turn_state).await;
+        session.maybe_start_turn_for_pending_work().await;
+        return Ok(TurnInputSubmission::NotSubmitted {
+            reason: NotSubmittedReason::PendingTriggerTurn,
+        });
+    }
+
+    let mut settings = match PreparedTurnInputSettings::prepare(
         session,
         WithTurnExtensionData {
             request: thread_settings,
@@ -539,6 +559,7 @@ async fn start_if_idle(
         }
     }
     .with_app_server_client_info(app_server_client_info);
+    settings.goal_daybreak = goal_daybreak;
     let turn_context = match settings
         .apply_started(session, submission_id.clone(), kind)
         .await
@@ -697,31 +718,23 @@ impl Session {
         else {
             return;
         };
-        let input = self.state.lock().await.additional_context.extend(
-            BTreeMap::from([(
+        let section = AdditionalContextState::new(
+            &BTreeMap::from([(
                 key.to_owned(),
                 AdditionalContextEntry::new(value, AdditionalContextKind::Untrusted),
             )]),
-            self.additional_context_format(),
+            self.enabled(Feature::UntrustedAsToolOutput),
             &task.turn_context.session_telemetry,
             &self.context_ids,
-        );
-        if !input.is_empty() {
-            self.input_queue
-                .extend_pending_input_for_turn_state(
-                    &turn.turn_state,
-                    input.into_iter().map(TurnInput::ResponseItem).collect(),
-                )
-                .await;
-        }
-    }
-
-    pub(super) fn additional_context_format(&self) -> AdditionalContextFormat {
-        if self.enabled(Feature::UntrustedAsToolOutput) {
-            AdditionalContextFormat::ToolOutputs
-        } else {
-            AdditionalContextFormat::Messages
-        }
+        )
+        .extending();
+        // Tool-produced context belongs after tool results and before the next prompt.
+        task.turn_context
+            .extension_data
+            .get_or_init(super::turn::PendingToolContext::default)
+            .lock()
+            .await
+            .push(section);
     }
 
     /// Called under the active-turn lock when registering a task (or a realtime transcript turn).
@@ -733,6 +746,7 @@ impl Session {
         let mut state = self.state.lock().await;
         state.last_started_turn_id = Some(turn_id.to_owned());
         if let Some(attribution) = attribution {
+            state.pending_recorded_mail_sequence = 0;
             state.turn_attribution = Some(attribution);
         }
     }
@@ -745,6 +759,17 @@ impl Session {
         let mut active_turn = self.active_turn.lock().await;
         if active_turn.is_some() || self.turn_starts_closed() {
             return None;
+        }
+        if !self.input_queue.has_pending_mailbox_items().await {
+            let mut state = self.state.lock().await;
+            // An intervening turn may already have sampled the durable injection.
+            if state.pending_recorded_mail_sequence == 0
+                || state.pending_recorded_mail_sequence
+                    <= crate::context_manager::sampled_through(state.history.annotated_items())
+            {
+                state.pending_recorded_mail_sequence = 0;
+                return None;
+            }
         }
         let has_trigger_turn = self.input_queue.has_trigger_turn_mailbox_items().await;
         if !has_trigger_turn
@@ -1065,5 +1090,14 @@ async fn pending_turn_input(
         SubmittedTurnInput::InterAgentCommunication(communication) => {
             TurnInput::InterAgentCommunication(communication.into())
         }
+    }
+}
+
+impl Session {
+    pub(crate) async fn clear_taskless_turn(
+        &self,
+        turn_state: &Arc<tokio::sync::Mutex<TurnState>>,
+    ) -> bool {
+        idle_turn::clear(self, turn_state).await
     }
 }

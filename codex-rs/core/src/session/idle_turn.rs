@@ -105,12 +105,18 @@ async fn reserve_with_precondition(
     Ok(turn_state)
 }
 
-pub(super) async fn clear(session: &Session, turn_state: &Arc<tokio::sync::Mutex<TurnState>>) {
+pub(super) async fn clear(
+    session: &Session,
+    turn_state: &Arc<tokio::sync::Mutex<TurnState>>,
+) -> bool {
     let mut active_turn_guard = session.active_turn.lock().await;
     if let Some(active_turn) = active_turn_guard.as_ref()
         && active_turn.task.is_none()
         && Arc::ptr_eq(&active_turn.turn_state, turn_state)
     {
         *active_turn_guard = None;
+        true
+    } else {
+        false
     }
 }

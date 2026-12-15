@@ -3,16 +3,20 @@
 
 use anyhow::Result;
 use codex_config::test_support::CloudConfigBundleFixture;
+use codex_context_fragments::AnnotatedContent;
+use codex_context_fragments::message_from_parts;
 use codex_core::TurnInputRequest;
 use codex_core::config::Constrained;
 use codex_core::config::CurrentTimeReminderConfig;
 use codex_core::config::RolloutBudgetConfig;
 use codex_extension_api::ExtensionRegistryBuilder;
 use codex_features::Feature;
+use codex_guardian_context::MANUAL_APPROVAL_CONTENT_KIND;
+use codex_guardian_context::MANUAL_APPROVAL_DEVELOPER_PREFIX;
 use codex_guardian_context::MAX_TEXT_PART_ESTIMATED_TOKENS;
 use codex_protocol::config_types::ApprovalsReviewer;
-use codex_protocol::models::ContentItem;
-use codex_protocol::models::ResponseItem;
+use codex_protocol::models::ContentItemKind;
+use codex_protocol::models::ContentItemMetadata;
 use codex_protocol::openai_models::AutoReviewMessages;
 use codex_protocol::protocol::AskForApproval;
 use codex_protocol::protocol::EventMsg;
@@ -141,17 +145,21 @@ async fn review_preserves_user_instructions_until_request_budgeting(
     test.codex
         .inject_response_items(vec![
             responses::user_message_item(&followup),
-            ResponseItem::Message {
-                status: None,
-                encrypted_content: None,
-                id: None,
-                role: "developer".to_owned(),
-                content: vec![ContentItem::InputText {
-                    text: approval.clone(),
-                }],
-                phase: None,
-                internal_chat_message_metadata_passthrough: None,
-            },
+            message_from_parts(
+                "developer",
+                vec![
+                    AnnotatedContent::text(
+                        hook_context,
+                        ContentItemKind("hooks.additional_context".to_owned()),
+                        ContentItemMetadata::command_hook(),
+                    ),
+                    AnnotatedContent::text(
+                        &approval,
+                        ContentItemKind(MANUAL_APPROVAL_CONTENT_KIND.to_owned()),
+                        ContentItemMetadata::harness(),
+                    ),
+                ],
+            ),
         ])
         .await?;
     test.submit_text_turn(restriction).await?;
@@ -271,8 +279,8 @@ async fn review_respects_complete_context_budget(
                 .as_mut()
                 .expect("bundled reviewer model messages")
                 .auto_review = Some(AutoReviewMessages {
-                policy: Some("Review actions against user authorization.".to_owned()),
-                policy_template: Some("{{ tenant_policy_config }}".to_owned()),
+                policy: Some("Review actions against user authorization.".into()),
+                policy_template: Some("{{ tenant_policy_config }}".into()),
                 node_repl_policy: None,
                 rejection_instructions: None,
                 timeout_instructions: None,
