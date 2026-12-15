@@ -888,7 +888,7 @@ async fn additional_context_values_are_truncated_before_model_input(
 ) -> Result<()> {
     skip_if_no_network!(Ok(()));
 
-    const MAX_EXPECTED_EXTERNAL_CONTEXT_TEXT_BYTES: usize = 40 * 1024;
+    const MAX_EXPECTED_EXTERNAL_CONTEXT_ITEM_BYTES: usize = 40_000;
 
     let server = start_mock_server().await;
     let request = mount_sse_once(
@@ -943,6 +943,16 @@ async fn additional_context_values_are_truncated_before_model_input(
     .await;
 
     let request = request.single_request();
+    for item in request.input() {
+        let kind = &item["internal_chat_message_metadata_passthrough"]["content_item_kinds"][0];
+        if kind
+            .as_str()
+            .is_some_and(|kind| kind.starts_with("additional_content."))
+            || (item["type"] == "function_call_output" && item["namespace"] == "agent")
+        {
+            assert!(serde_json::to_vec(&item)?.len() <= MAX_EXPECTED_EXTERNAL_CONTEXT_ITEM_BYTES);
+        }
+    }
     let developer_texts = request
         .message_input_texts("developer")
         .into_iter()
@@ -959,7 +969,7 @@ async fn additional_context_values_are_truncated_before_model_input(
     assert!(automation_text.ends_with("automation-tail</automation_info>"));
     assert!(automation_text.len() < untruncated_automation_fragment.len());
     assert!(
-        automation_text.len() <= MAX_EXPECTED_EXTERNAL_CONTEXT_TEXT_BYTES,
+        automation_text.len() <= MAX_EXPECTED_EXTERNAL_CONTEXT_ITEM_BYTES,
         "application additional context was not capped before model input: {} bytes",
         automation_text.len()
     );
@@ -977,7 +987,7 @@ async fn additional_context_values_are_truncated_before_model_input(
         assert!(body.starts_with(&format!("browser-head-{}", "b".repeat(19_000))));
         assert!(body.ends_with("browser-tail"));
         assert!(body.contains("tokens truncated"));
-        assert!(body.len() <= MAX_EXPECTED_EXTERNAL_CONTEXT_TEXT_BYTES);
+        assert!(body.len() <= MAX_EXPECTED_EXTERNAL_CONTEXT_ITEM_BYTES);
         let mut hidden_edit = long_automation_value.clone();
         hidden_edit.replace_range(40_000..40_001, "c");
         let mut changed_middle = long_browser_value.clone();
@@ -1051,7 +1061,7 @@ async fn additional_context_values_are_truncated_before_model_input(
     assert!(external_text.ends_with("browser-tail</external_browser_info>"));
     assert!(external_text.len() < untruncated_browser_fragment.len());
     assert!(
-        external_text.len() <= MAX_EXPECTED_EXTERNAL_CONTEXT_TEXT_BYTES,
+        external_text.len() <= MAX_EXPECTED_EXTERNAL_CONTEXT_ITEM_BYTES,
         "untrusted additional context was not capped before model input: {} bytes",
         external_text.len()
     );
@@ -1097,7 +1107,7 @@ async fn additional_context_metrics_record_submitted_sizes_and_truncation(
             "application_limit",
             application,
             None,
-            "a".repeat(40_000),
+            "a".repeat(39_000),
             false,
         ),
         (
@@ -1111,7 +1121,7 @@ async fn additional_context_metrics_record_submitted_sizes_and_truncation(
             "opaque_named_limit",
             untrusted,
             Some("browser_limit"),
-            "b".repeat(40_000),
+            "b".repeat(39_000),
             false,
         ),
         (
@@ -1138,6 +1148,7 @@ async fn additional_context_metrics_record_submitted_sizes_and_truncation(
             )
         })
         .collect::<BTreeMap<_, _>>();
+    let mut retained_sizes = BTreeMap::new();
     for turn in 0..2 {
         let request = mount_sse_once(&server, sse(vec![ev_completed("context-metrics")])).await;
         thread
@@ -1164,20 +1175,45 @@ async fn additional_context_metrics_record_submitted_sizes_and_truncation(
             request.inputs_of_type("function_call_output").len(),
             if tool_outputs { 4 } else { 0 }
         );
-        for (key, kind, _, _, _) in &cases {
-            let role = match kind {
-                AdditionalContextKind::Application => "developer",
-                AdditionalContextKind::Untrusted if tool_outputs => continue,
-                AdditionalContextKind::Untrusted => "user",
-            };
-            assert_eq!(
-                request
-                    .message_input_texts(role)
+        for (key, kind, name, original, truncated) in &cases {
+            let body = if *kind == untrusted && tool_outputs {
+                let tool_name = name.unwrap_or(key);
+                let outputs = request.inputs_of_type("function_call_output");
+                let output = outputs
                     .iter()
-                    .filter(|text| text.contains(key))
-                    .count(),
-                1,
-            );
+                    .find(|item| item["name"] == tool_name)
+                    .expect("retained context output");
+                assert!(serde_json::to_vec(output)?.len() <= 40_000);
+                output["output"]
+                    .as_str()
+                    .expect("context output text")
+                    .to_owned()
+            } else {
+                let (role, tag) = match kind {
+                    AdditionalContextKind::Application => ("developer", key.to_string()),
+                    AdditionalContextKind::Untrusted => ("user", format!("external_{key}")),
+                };
+                let prefix = format!("<{tag}>");
+                let suffix = format!("</{tag}>");
+                let texts = request.message_input_texts(role);
+                let context = texts
+                    .iter()
+                    .filter_map(|text| text.strip_prefix(&prefix)?.strip_suffix(&suffix))
+                    .collect::<Vec<_>>();
+                let [body] = context.as_slice() else {
+                    panic!("expected one retained context message for {key}");
+                };
+                (*body).to_owned()
+            };
+            if *truncated {
+                assert!(body.contains("tokens truncated"));
+                assert!(body.len() < original.len());
+            } else {
+                assert_eq!(&body, original);
+            }
+            if let Some(previous) = retained_sizes.insert(*key, body.len()) {
+                assert_eq!(previous, body.len());
+            }
         }
     }
 
@@ -1226,7 +1262,8 @@ async fn additional_context_metrics_record_submitted_sizes_and_truncation(
     }
     let mut expected_counts = BTreeMap::new();
     let mut expected_sizes = BTreeMap::new();
-    for (_, kind, name, value, truncated) in cases {
+    for (key, kind, name, value, truncated) in cases {
+        let trimmed_again_in_history = kind == untrusted && tool_outputs && truncated;
         let kind = match kind {
             AdditionalContextKind::Application => "application",
             AdditionalContextKind::Untrusted => "untrusted",
@@ -1240,15 +1277,17 @@ async fn additional_context_metrics_record_submitted_sizes_and_truncation(
             tags.insert("name".to_string(), name.to_string());
         }
         expected_counts.insert(tags.clone(), 2);
-        // The marker is outside the retained-text budget, so a truncated value can grow.
-        let after_bytes = if truncated {
-            40_000 + "…1 tokens truncated…".len()
-        } else {
-            value.len()
-        };
+        let after_bytes = retained_sizes[key];
         for (stage, bytes) in [("before", value.len()), ("after", after_bytes)] {
             let mut tags = tags.clone();
             tags.insert("stage".to_string(), stage.to_string());
+            if stage == "after" && trimmed_again_in_history {
+                // The context metric precedes the separate tool-output limit in history.
+                let (count, sum) = sizes.remove(&tags).expect("bounded context metric");
+                assert_eq!(count, 2);
+                assert!((2.0 * bytes as f64..=80_000.0).contains(&sum));
+                continue;
+            }
             expected_sizes.insert(tags, (2, 2.0 * bytes as f64));
         }
     }

@@ -649,11 +649,8 @@ impl ContextManager {
         Vec<WorldStateUpdate>,
         Option<WorldStateItem>,
     ) {
-        let (snapshot, updates) = WorldState::render_section(
-            section,
-            self.world_state_baseline.as_ref(),
-            self.raw_items(),
-        );
+        let (snapshot, updates) =
+            WorldState::render_input_section(section, self.world_state_baseline.as_ref());
         let rollout_item = self.world_state_item(&snapshot);
         (snapshot, updates, rollout_item)
     }

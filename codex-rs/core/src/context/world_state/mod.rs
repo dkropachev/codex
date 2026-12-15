@@ -665,14 +665,19 @@ impl WorldState {
     }
 
     /// Render a single input-driven section without dropping unrelated step state.
-    pub(crate) fn render_section<'a, S: WorldStateSection>(
+    pub(crate) fn render_input_section<S: WorldStateSection>(
         section: S,
         previous: Option<&WorldStateSnapshot>,
-        items: impl IntoIterator<Item = &'a ResponseItem, IntoIter: DoubleEndedIterator> + Clone,
     ) -> (WorldStateSnapshot, Vec<WorldStateUpdate>) {
         let mut state = Self::default();
         state.add_section(section);
-        let (current, updates) = state.render_history_diff(previous, items);
+        let (current, updates) = state.render_with(RenderScope::HistoryDiff, previous, |id, _| {
+            // Input sections restore their state from checkpoints.
+            let prior = previous
+                .and_then(|snapshot| snapshot.section(id))
+                .map_or(PreviousSectionState::Absent, PreviousSectionState::Known);
+            (prior, None)
+        });
         let mut snapshot = previous.cloned().unwrap_or_default();
         snapshot.remove_section(S::ID);
         snapshot.sections.extend(current.sections);

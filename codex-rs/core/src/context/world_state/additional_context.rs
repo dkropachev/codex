@@ -6,27 +6,36 @@ use super::WorldStateHash;
 use super::WorldStateSection;
 use super::WorldStateSnapshot;
 use super::WorldStateUpdate;
-use codex_context_fragments::AnnotatedContent;
-use codex_context_fragments::RenderedFragment;
+use crate::context::ContextualUserFragment;
+use crate::context_manager::MAX_MODEL_CONTEXT_ITEM_TOKENS;
 use codex_history::ResponseItemEnvelope;
 use codex_otel::ADDITIONAL_CONTEXT_COUNT_METRIC;
 use codex_otel::ADDITIONAL_CONTEXT_VALUE_BYTES_BUCKETS;
 use codex_otel::ADDITIONAL_CONTEXT_VALUE_BYTES_METRIC;
 use codex_otel::SessionTelemetry;
 use codex_protocol::ResponseItemId;
+use codex_protocol::models::ContentItem;
 use codex_protocol::models::ContentItemKind;
-use codex_protocol::models::ContentItemMetadata;
 use codex_protocol::models::FunctionCallOutputPayload;
 use codex_protocol::models::ResponseItem;
+use codex_protocol::models::input_text;
 use codex_protocol::protocol::AdditionalContextEntry;
 use codex_protocol::protocol::AdditionalContextKind;
 use codex_thread_context_ids::ThreadContextIds;
-use codex_utils_string::truncate_middle_with_token_budget;
+use codex_utils_string::approx_bytes_for_tokens;
+use codex_utils_string::serialized_json_bytes;
+use codex_utils_string::truncate_middle_with_marker;
 use serde::Deserialize;
+use sha1::Digest;
+use sha1::Sha1;
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::collections::HashMap;
 
-const MAX_ADDITIONAL_CONTEXT_VALUE_TOKENS: usize = 10_000;
+// Reserve room for the item ID and history attribution added after diffing.
+const MAX_UNSTAMPED_ITEM_BYTES: usize =
+    approx_bytes_for_tokens(MAX_MODEL_CONTEXT_ITEM_TOKENS) - 512;
+const MAX_SOURCE_LABEL_BYTES: usize = 512;
 const MAX_DERIVED_TOOL_NAME_CHARS: usize = 128;
 
 /// A delivered client submission replaces the active sources. Extension inputs only update their own keys.
@@ -48,36 +57,8 @@ impl AdditionalContextState {
         let items = entries
             .iter()
             .map(|(key, entry)| {
-                let (value, original_tokens) = truncate_middle_with_token_budget(
-                    &entry.value,
-                    MAX_ADDITIONAL_CONTEXT_VALUE_TOKENS,
-                );
-                Self::record_metrics(entry, value.len(), original_tokens.is_some(), telemetry);
-                let item = match entry.kind {
-                    AdditionalContextKind::Untrusted if tool_outputs => {
-                        ResponseItem::FunctionCallOutput {
-                            id: None,
-                            call_id: None,
-                            name: Some(
-                                entry
-                                    .name
-                                    .clone()
-                                    .unwrap_or_else(|| tool_name_from_key(key)),
-                            ),
-                            namespace: Some("agent".to_owned()),
-                            output: FunctionCallOutputPayload::from_text(value),
-                            internal_chat_message_metadata_passthrough: None,
-                        }
-                    }
-                    AdditionalContextKind::Untrusted => message(
-                        "user",
-                        key,
-                        format!("<external_{key}>{value}</external_{key}>"),
-                    ),
-                    AdditionalContextKind::Application => {
-                        message("developer", key, format!("<{key}>{value}</{key}>"))
-                    }
-                };
+                let (value, item) = render_bounded_entry(key, entry, tool_outputs);
+                Self::record_metrics(entry, value.len(), value.as_ref() != entry.value, telemetry);
                 (key.clone(), item)
             })
             .collect();
@@ -209,13 +190,101 @@ impl WorldStateSnapshot {
     }
 }
 
-fn message(role: &'static str, key: &str, text: String) -> ResponseItem {
-    let content = AnnotatedContent::text(
-        text,
-        ContentItemKind(format!("additional_content.{key}")),
-        ContentItemMetadata::harness(),
-    );
-    RenderedFragment::new(role, content).into()
+struct AdditionalContextMessage<'a> {
+    kind: AdditionalContextKind,
+    key: &'a str,
+    value: &'a str,
+}
+
+impl ContextualUserFragment for AdditionalContextMessage<'_> {
+    fn role(&self) -> &'static str {
+        match self.kind {
+            AdditionalContextKind::Untrusted => "user",
+            AdditionalContextKind::Application => "developer",
+        }
+    }
+
+    fn content_kind(&self) -> ContentItemKind {
+        ContentItemKind(format!("additional_content.{}", self.key))
+    }
+
+    fn markers(&self) -> (&'static str, &'static str) {
+        Self::type_markers()
+    }
+
+    fn type_markers() -> (&'static str, &'static str) {
+        ("", "")
+    }
+
+    fn body(&self) -> ContentItem {
+        let Self { kind, key, value } = self;
+        input_text(match kind {
+            AdditionalContextKind::Untrusted => format!("<external_{key}>{value}</external_{key}>"),
+            AdditionalContextKind::Application => format!("<{key}>{value}</{key}>"),
+        })
+    }
+}
+
+#[expect(
+    clippy::expect_used,
+    reason = "additional context items always serialize"
+)]
+fn render_bounded_entry<'a>(
+    key: &str,
+    entry: &'a AdditionalContextEntry,
+    tool_outputs: bool,
+) -> (Cow<'a, str>, ResponseItem) {
+    // Keep the original key in the snapshot. Only the rendered label is bounded.
+    let label = if key.len() <= MAX_SOURCE_LABEL_BYTES {
+        Cow::Borrowed(key)
+    } else {
+        Cow::Owned(format!("context_{:x}", Sha1::digest(key.as_bytes())))
+    };
+    let name = (entry.kind == AdditionalContextKind::Untrusted && tool_outputs).then(|| {
+        entry
+            .name
+            .clone()
+            .unwrap_or_else(|| tool_name_from_key(key))
+    });
+    let render = |value: &str| match &name {
+        Some(name) => ResponseItem::FunctionCallOutput {
+            id: None,
+            call_id: None,
+            name: Some(name.clone()),
+            namespace: Some("agent".to_owned()),
+            output: FunctionCallOutputPayload::from_text(value.to_string()),
+            internal_chat_message_metadata_passthrough: None,
+        },
+        None => ContextualUserFragment::into(AdditionalContextMessage {
+            kind: entry.kind,
+            key: &label,
+            value,
+        }),
+    };
+    // The value is serialized as one JSON string within a fixed envelope.
+    let empty_bytes = serialized_json_bytes(&render("")).expect("empty context item");
+    let budget = MAX_UNSTAMPED_ITEM_BYTES - empty_bytes;
+    let fits = |value: &str| {
+        value.len() <= budget && serialized_json_bytes(value).is_ok_and(|size| size <= budget + 2)
+    };
+    if fits(&entry.value) {
+        return (Cow::Borrowed(&entry.value), render(&entry.value));
+    }
+
+    let mut lower = 0;
+    let mut upper = budget.min(entry.value.len());
+    while lower < upper {
+        let middle = lower + (upper - lower).div_ceil(/*rhs*/ 2);
+        let value = truncate_middle_with_marker(&entry.value, middle, "…tokens truncated…");
+        if fits(&value) {
+            lower = middle;
+        } else {
+            upper = middle - 1;
+        }
+    }
+    let value = truncate_middle_with_marker(&entry.value, lower, "…tokens truncated…");
+    let item = render(&value);
+    (Cow::Owned(value), item)
 }
 
 fn tool_name_from_key(key: &str) -> String {

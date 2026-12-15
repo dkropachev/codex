@@ -315,8 +315,8 @@ impl TopLevelToolsState {
                 tools.push(namespace);
             }
             if changed(name)
-                && (needs_text_update || large_namespace_instructions)
-                && (previous.is_some() || !manages_exec || large_namespace_instructions)
+                && (large_namespace_instructions
+                    || (needs_text_update && (previous.is_some() || !manages_exec)))
             {
                 // Namespace declarations require a member. Update metadata as text without
                 // repeating unchanged tool definitions.
