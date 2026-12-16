@@ -1199,19 +1199,27 @@ async fn additional_context_survives_compaction(remote: bool) -> Result<()> {
         .expect("application context in the first request");
     assert!(initial_app_message.contains("tokens truncated"));
     let input = follow_up.input();
-    let app_items = input
+    let app_spans = input
         .iter()
-        .filter(|item| {
-            item["role"] == "developer"
-                && item["content"][0]["text"]
-                    .as_str()
-                    .is_some_and(|text| text.starts_with("<app>"))
+        .filter(|item| item["type"] == "message" && item["role"] == "developer")
+        .flat_map(|item| {
+            item["content"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(move |span| (item, span))
+        })
+        .filter(|(_, span)| {
+            span["text"]
+                .as_str()
+                .is_some_and(|text| text.starts_with("<app>"))
         })
         .collect::<Vec<_>>();
-    let [app_item] = app_items.as_slice() else {
-        panic!("expected one retained application context item");
+    let [(app_item, app_span)] = app_spans.as_slice() else {
+        panic!("expected one retained application context span");
     };
-    assert_eq!(app_item["content"][0]["text"], initial_app_message);
+    assert_eq!(app_span["type"], "input_text");
+    assert_eq!(app_span["text"], initial_app_message);
     assert!(serde_json::to_vec(app_item)?.len() <= 10_000);
     // The context belongs to the compacted window, before the preserved second prompt.
     let second_prompt = input

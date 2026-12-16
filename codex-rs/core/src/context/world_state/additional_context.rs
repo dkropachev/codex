@@ -290,3 +290,7 @@ fn tool_name_from_key(key: &str) -> String {
         derived
     }
 }
+
+#[cfg(test)]
+#[path = "additional_context_tests.rs"]
+mod tests;

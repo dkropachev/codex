@@ -20,9 +20,9 @@ use crate::context::BaseInstructionsFragment;
 use crate::context::ContextualUserFragment;
 use crate::context::ModelSwitchInstructions;
 use crate::context::is_guardian_context_message;
+use crate::context::world_state::AdditionalContextState;
 use crate::context::world_state::PersistentModeState;
 use crate::context::world_state::WorldState;
-use crate::context::world_state::WorldStateSection;
 use crate::context::world_state::WorldStateSnapshot;
 use crate::context::world_state::WorldStateUpdate;
 use crate::context_manager::normalize;
@@ -643,16 +643,19 @@ impl ContextManager {
 
     pub(crate) fn render_input_world_state(
         &self,
-        section: impl WorldStateSection,
-    ) -> (
-        WorldStateSnapshot,
-        Vec<WorldStateUpdate>,
-        Option<WorldStateItem>,
-    ) {
-        let (snapshot, updates) =
-            WorldState::render_input_section(section, self.world_state_baseline.as_ref());
-        let rollout_item = self.world_state_item(&snapshot);
-        (snapshot, updates, rollout_item)
+        section: AdditionalContextState,
+    ) -> (Vec<WorldStateUpdate>, Option<WorldStateItem>) {
+        WorldState::render_input_section(section, self.world_state_baseline.as_ref())
+    }
+
+    pub(crate) fn apply_input_world_state(&mut self, item: &WorldStateItem) {
+        if item.full {
+            self.set_world_state_baseline(WorldStateSnapshot::from(&item.state));
+        } else {
+            self.world_state_baseline
+                .get_or_insert_default()
+                .apply_merge_patch(&item.state);
+        }
     }
 
     pub(crate) fn render_step_world_state(

@@ -38,6 +38,7 @@ use codex_extension_api::WorldStateContributionInput;
 use codex_features::Feature;
 use codex_file_system::FileSystemSandboxContext;
 use codex_history::ResponseItemEnvelope;
+use codex_history::RolloutItem;
 use codex_mcp::CODEX_APPS_MCP_SERVER_NAME;
 use codex_prompts::ApprovalPromptContext;
 use codex_prompts::ResolvedModelMessages;
@@ -58,7 +59,7 @@ impl Session {
         model_info: &ModelInfo,
         section: AdditionalContextState,
     ) {
-        let (snapshot, updates, patch) = self
+        let (updates, patch) = self
             .state
             .lock()
             .await
@@ -81,7 +82,15 @@ impl Session {
             self.record_annotated_conversation_items(turn_context, model_info, items)
                 .await;
         }
-        self.commit_world_state(snapshot, patch).await;
+        if let Some(patch) = patch {
+            self.state
+                .lock()
+                .await
+                .history
+                .apply_input_world_state(&patch);
+            self.persist_rollout_items(&[RolloutItem::WorldState(patch)])
+                .await;
+        }
     }
 
     pub(super) fn host_roster_reader(
