@@ -231,7 +231,7 @@ pub(super) async fn admit(
                 submission_id,
                 TurnStartKind::User,
                 /*expected_previous_turn_id*/ None,
-                realtime_handoff_id,
+                realtime_admission,
                 /*goal_daybreak*/ None,
             )
             .await

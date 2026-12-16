@@ -286,6 +286,7 @@ pub(crate) async fn run_codex_thread_one_shot(
     let submission = io
         .submit_turn_input(
             TurnInputRequest::user_input(input).on_start(TurnStartOptions {
+                client_turn_id: None,
                 inferred_workspace_kind: None,
                 direct_only_tool_namespaces: None,
                 prompt_cache_ttl: None,

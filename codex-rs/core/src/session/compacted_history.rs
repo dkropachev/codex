@@ -68,13 +68,6 @@ impl Session {
                     if let Some(previous) = state.history.world_state_baseline() {
                         world_state_baseline.retain_input_context(previous);
                     }
-                    let context = world_state_baseline
-                        .restore_input_context(state.history.annotated_items(), &mut items);
-                    if !context.is_empty() {
-                        items = compact::insert_initial_context_before_last_real_user_or_summary(
-                            items, context,
-                        );
-                    }
                     CompactedHistoryReplacement {
                         items,
                         world_state_baseline,

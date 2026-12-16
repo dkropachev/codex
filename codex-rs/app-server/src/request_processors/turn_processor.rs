@@ -709,6 +709,7 @@ impl TurnRequestProcessor {
         let turn_input_request = TurnInputRequest::new(input)
             .with_thread_settings(thread_settings)
             .on_start(TurnStartOptions {
+                client_turn_id: None,
                 inferred_workspace_kind,
                 direct_only_tool_namespaces: None,
                 inherited_client_metadata: Default::default(),

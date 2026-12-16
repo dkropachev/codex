@@ -1500,17 +1500,6 @@ impl TurnEnvironmentSnapshot {
         }
     }
 
-    /// Returns the first selection's executor paths, even when setup is not ready yet.
-    pub(crate) fn primary_workspace_root_uris(&self) -> &[PathUri] {
-        let selection = match self.environments.first() {
-            Some(TurnEnvironmentState::Ready(environment)) => &environment.selection,
-            Some(TurnEnvironmentState::Starting(environment)) => &environment.selection,
-            Some(TurnEnvironmentState::Failed { selection, .. }) => selection,
-            None => return &[],
-        };
-        &selection.workspace_roots
-    }
-
     /// Select by identity before checking readiness. Never consult the live registry here.
     pub(crate) fn resolve_env(
         &self,

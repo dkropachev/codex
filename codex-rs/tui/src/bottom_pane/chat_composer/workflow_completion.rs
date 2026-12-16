@@ -13,6 +13,37 @@ use super::parse_slash_name;
 use crate::bottom_pane::slash_commands::find_unique_workflow_command;
 
 impl ChatComposer {
+    pub fn set_workflow_commands_context(
+        &mut self,
+        enabled: bool,
+        cwd: PathBuf,
+        commands: Vec<WorkflowCommand>,
+    ) {
+        if self.workflow_completion_request.is_some() {
+            self.app_event_tx.send(AppEvent::CancelWorkflowCompletion);
+        }
+        self.workflow_commands_enabled = enabled;
+        self.workflow_completion_cwd = cwd;
+        self.workflow_commands = commands;
+        self.workflow_completion_request = None;
+        self.workflow_completion_generation = self.workflow_completion_generation.wrapping_add(1);
+        self.sync_popups();
+    }
+
+    #[cfg(test)]
+    pub fn set_workflow_commands_enabled(&mut self, enabled: bool) {
+        self.workflow_commands_enabled = enabled;
+        self.sync_popups();
+    }
+
+    #[cfg(test)]
+    pub fn set_workflow_commands(&mut self, commands: Vec<WorkflowCommand>) {
+        self.workflow_commands = commands;
+        self.workflow_completion_request = None;
+        self.workflow_completion_generation = self.workflow_completion_generation.wrapping_add(1);
+        self.sync_popups();
+    }
+
     pub(crate) fn on_workflow_completion_result(
         &mut self,
         generation: u64,

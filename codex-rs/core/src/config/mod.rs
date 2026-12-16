@@ -5671,10 +5671,6 @@ mod config_loader_tests;
 mod auto_handoff_config_tests;
 
 #[cfg(test)]
-#[path = "runtime_auth_tests.rs"]
-mod runtime_auth_tests;
-
-#[cfg(test)]
 #[path = "managed_config_tests.rs"]
 mod managed_config_tests;
 
