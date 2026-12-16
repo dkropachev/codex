@@ -32,6 +32,7 @@ use codex_extension_api::WorldStateSectionContribution;
 use codex_protocol::models::ContentItem;
 use codex_protocol::models::ContentItemKind;
 use codex_protocol::models::ResponseItem;
+use codex_protocol::protocol::WorldStateItem;
 use indexmap::IndexMap;
 use serde::Deserialize;
 use serde::Serialize;
@@ -664,24 +665,33 @@ impl WorldState {
         (snapshot, updates)
     }
 
-    /// Render a single input-driven section without dropping unrelated step state.
-    pub(crate) fn render_input_section<S: WorldStateSection>(
-        section: S,
+    /// Render client context and return its checkpoint update.
+    pub(crate) fn render_input_section(
+        section: AdditionalContextState,
         previous: Option<&WorldStateSnapshot>,
-    ) -> (WorldStateSnapshot, Vec<WorldStateUpdate>) {
+    ) -> (Vec<WorldStateUpdate>, Option<WorldStateItem>) {
         let mut state = Self::default();
         state.add_section(section);
-        let (current, updates) = state.render_with(RenderScope::HistoryDiff, previous, |id, _| {
-            // Input sections restore their state from checkpoints.
-            let prior = previous
-                .and_then(|snapshot| snapshot.section(id))
-                .map_or(PreviousSectionState::Absent, PreviousSectionState::Known);
-            (prior, None)
-        });
-        let mut snapshot = previous.cloned().unwrap_or_default();
-        snapshot.remove_section(S::ID);
-        snapshot.sections.extend(current.sections);
-        (snapshot, updates)
+        let (mut current, updates) =
+            state.render_with(RenderScope::HistoryDiff, previous, |id, _| {
+                let prior = previous
+                    .and_then(|snapshot| snapshot.section(id))
+                    .map_or(PreviousSectionState::Absent, PreviousSectionState::Known);
+                (prior, None)
+            });
+        let Some(previous) = previous else {
+            return (updates, Some(WorldStateItem::full(current.into_object())));
+        };
+        let id = AdditionalContextState::ID;
+        let value = match (previous.sections.get(id), current.sections.remove(id)) {
+            (Some(previous), Some(current)) => create_merge_patch(previous, &current),
+            (None, Some(current)) => Some(current),
+            (Some(_), None) => Some(Value::Null),
+            (None, None) => None,
+        };
+        let patch =
+            value.map(|value| WorldStateItem::patch(Map::from_iter([(id.to_owned(), value)])));
+        (updates, patch)
     }
 
     pub(crate) fn render_full(&self) -> (WorldStateSnapshot, Vec<WorldStateUpdate>) {

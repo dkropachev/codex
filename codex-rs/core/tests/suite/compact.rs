@@ -1130,7 +1130,7 @@ async fn additional_context_survives_compaction(remote: bool) -> Result<()> {
         ],
     )
     .await;
-    let test = test_codex()
+    let mut builder = test_codex()
         .with_auth(CodexAuth::create_dummy_chatgpt_auth_for_testing())
         .with_config(move |config| {
             config.model_provider = provider;
@@ -1143,9 +1143,8 @@ async fn additional_context_survives_compaction(remote: bool) -> Result<()> {
                 .features
                 .enable(Feature::RetainClientDeveloperMessages)
                 .expect("retain client developer messages");
-        })
-        .build_with_auto_env(&server)
-        .await?;
+        });
+    let test = builder.build_with_auto_env(&server).await?;
 
     let untrusted = |value: &str| {
         AdditionalContextEntry::new(value.to_owned(), AdditionalContextKind::Untrusted)
@@ -1178,14 +1177,20 @@ async fn additional_context_survives_compaction(remote: bool) -> Result<()> {
     submit("first", context.clone()).await?;
     context.remove("removed");
     context.insert("page".to_owned(), untrusted("current selection"));
-    submit("second", context.clone()).await?;
+    submit("second", context).await?;
 
+    // Exercise rollout replay on the remote path and live compaction on the local path.
+    let test = if remote {
+        builder.restart_with_auto_env(&server, &test).await?
+    } else {
+        test
+    };
     test.codex.submit(Op::Compact).await?;
     wait_for_event(&test.codex, |event| {
         matches!(event, EventMsg::TurnComplete(_))
     })
     .await;
-    submit("follow-up", context).await?;
+    test.submit_text_turn("follow-up").await?;
 
     let requests = requests.requests();
     assert_eq!(requests.len(), 4);
@@ -1199,25 +1204,35 @@ async fn additional_context_survives_compaction(remote: bool) -> Result<()> {
         .expect("application context in the first request");
     assert!(initial_app_message.contains("tokens truncated"));
     let input = follow_up.input();
-    let app_items = input
+    let app_spans = input
         .iter()
-        .filter(|item| {
-            item["role"] == "developer"
-                && item["content"][0]["text"]
-                    .as_str()
-                    .is_some_and(|text| text.starts_with("<app>"))
+        .filter(|item| item["type"] == "message" && item["role"] == "developer")
+        .flat_map(|item| {
+            item["content"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(move |span| (item, span))
+        })
+        .filter(|(_, span)| {
+            span["text"]
+                .as_str()
+                .is_some_and(|text| text.starts_with("<app>"))
         })
         .collect::<Vec<_>>();
-    let [app_item] = app_items.as_slice() else {
-        panic!("expected one retained application context item");
+    let [(app_item, app_span)] = app_spans.as_slice() else {
+        panic!("expected one retained application context span");
     };
-    assert_eq!(app_item["content"][0]["text"], initial_app_message);
+    assert_eq!(app_item["content"].as_array().map(Vec::len), Some(1));
+    assert_eq!(app_span["type"], "input_text");
+    assert_eq!(app_span["text"], initial_app_message);
     assert!(serde_json::to_vec(app_item)?.len() <= 10_000);
     // The context belongs to the compacted window, before the preserved second prompt.
     let second_prompt = input
         .iter()
         .position(|item| item["content"][0]["text"] == "second")
         .expect("preserved second prompt");
+    assert!(input[..second_prompt].contains(app_item));
     assert!(
         input[..second_prompt]
             .iter()

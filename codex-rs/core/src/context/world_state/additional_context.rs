@@ -23,7 +23,7 @@ use codex_protocol::protocol::AdditionalContextEntry;
 use codex_protocol::protocol::AdditionalContextKind;
 use codex_thread_context_ids::ThreadContextIds;
 use codex_utils_string::serialized_json_bytes;
-use codex_utils_string::truncate_middle_with_marker;
+use codex_utils_string::truncate_json_string;
 use serde::Deserialize;
 use sha1::Digest;
 use sha1::Sha1;
@@ -234,10 +234,11 @@ fn render_bounded_entry<'a>(
     tool_outputs: bool,
 ) -> (Cow<'a, str>, ResponseItem) {
     // Keep the original key in the snapshot. Only the rendered label is bounded.
-    let label = if key.len() <= MAX_SOURCE_LABEL_BYTES {
+    let hashed_label = || Cow::Owned(format!("context_{:x}", Sha1::digest(key.as_bytes())));
+    let mut label = if key.len() <= MAX_SOURCE_LABEL_BYTES {
         Cow::Borrowed(key)
     } else {
-        Cow::Owned(format!("context_{:x}", Sha1::digest(key.as_bytes())))
+        hashed_label()
     };
     let name = (entry.kind == AdditionalContextKind::Untrusted && tool_outputs).then(|| {
         entry
@@ -245,7 +246,7 @@ fn render_bounded_entry<'a>(
             .clone()
             .unwrap_or_else(|| tool_name_from_key(key))
     });
-    let render = |value: &str| match &name {
+    let render = |label: &str, value: &str| match &name {
         Some(name) => ResponseItem::FunctionCallOutput {
             id: None,
             call_id: None,
@@ -256,47 +257,26 @@ fn render_bounded_entry<'a>(
         },
         None => ContextualUserFragment::into(AdditionalContextMessage {
             kind: entry.kind,
-            key: &label,
+            key: label,
             value,
         }),
     };
     // The value is serialized as one JSON string within a fixed envelope.
-    let empty_bytes = serialized_json_bytes(&render("")).expect("empty context item");
-    let budget = MAX_UNSTAMPED_ITEM_BYTES - empty_bytes;
-    let fits = |value: &str| {
-        value.len() <= budget && serialized_json_bytes(value).is_ok_and(|size| size <= budget + 2)
-    };
-    if fits(&entry.value) {
-        return (Cow::Borrowed(&entry.value), render(&entry.value));
-    }
-
     let marker = "…tokens truncated…";
-    let mut upper = budget.min(entry.value.len() - 1);
-    let value = truncate_middle_with_marker(&entry.value, upper, marker);
-    if fits(&value) {
-        let item = render(&value);
-        return (Cow::Owned(value), item);
-    }
-
-    // Once the marker fits, search only candidates that include it. A prefix
-    // below the marker threshold can take more space after JSON escaping.
-    let mut lower = if marker.len() <= upper {
-        marker.len()
-    } else {
-        0
+    let fit = |label: &str| {
+        let envelope_bytes = serialized_json_bytes(&render(label, "")).expect("empty context item");
+        let budget = MAX_UNSTAMPED_ITEM_BYTES.checked_sub(envelope_bytes)?;
+        let value = truncate_json_string(&entry.value, budget, marker);
+        (matches!(value, Cow::Borrowed(_)) || (budget >= marker.len() && value != marker))
+            .then_some(value)
     };
-    while lower < upper {
-        let middle = lower + (upper - lower).div_ceil(/*rhs*/ 2);
-        let value = truncate_middle_with_marker(&entry.value, middle, marker);
-        if fits(&value) {
-            lower = middle;
-        } else {
-            upper = middle - 1;
-        }
-    }
-    let value = truncate_middle_with_marker(&entry.value, lower, marker);
-    let item = render(&value);
-    (Cow::Owned(value), item)
+    let value = fit(&label).unwrap_or_else(|| {
+        // Shorten the label when the marker and some of the value cannot fit together.
+        label = hashed_label();
+        fit(&label).expect("bounded context envelope")
+    });
+    let item = render(&label, &value);
+    (value, item)
 }
 
 fn tool_name_from_key(key: &str) -> String {
@@ -312,3 +292,7 @@ fn tool_name_from_key(key: &str) -> String {
         derived
     }
 }
+
+#[cfg(test)]
+#[path = "additional_context_tests.rs"]
+mod tests;

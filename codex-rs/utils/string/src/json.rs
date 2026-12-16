@@ -1,5 +1,6 @@
 //! JSON serialization helpers for counting bytes, bounding output, and ASCII-only transports.
 
+use std::borrow::Cow;
 use std::io;
 
 use serde::Serialize;
@@ -23,6 +24,66 @@ pub fn serialized_json_bytes<T: Serialize + ?Sized>(value: &T) -> serde_json::Re
     let mut counter = JsonByteCounter::default();
     serde_json::to_writer(&mut counter, value)?;
     Ok(counter.0)
+}
+
+/// Truncate a string to its encoded JSON content budget, excluding the enclosing quotes.
+/// Keep both ends if the marker and both endpoint characters fit.
+/// Keep a prefix when the marker is empty or does not fit.
+pub fn truncate_json_string<'a>(text: &'a str, budget: usize, marker: &str) -> Cow<'a, str> {
+    let remaining_after = |value: &str| {
+        value.chars().try_fold(budget, |remaining, ch| {
+            remaining.checked_sub(json_char_bytes(ch))
+        })
+    };
+    if text.len() <= budget && remaining_after(text).is_some() {
+        return Cow::Borrowed(text);
+    }
+
+    let (mut remaining, marker) =
+        remaining_after(marker).map_or((budget, ""), |remaining| (remaining, marker));
+    let mut prefix_budget = remaining;
+    if !marker.is_empty() {
+        prefix_budget /= 2;
+        let mut costs = text.chars().map(json_char_bytes);
+        if let (Some(first), Some(last)) = (costs.next(), costs.next_back())
+            && first + last <= remaining
+        {
+            prefix_budget = prefix_budget.clamp(first, remaining - last);
+        }
+    }
+    let mut prefix_end = 0;
+    for (offset, ch) in text.char_indices() {
+        let cost = json_char_bytes(ch);
+        let Some(left) = prefix_budget.checked_sub(cost) else {
+            break;
+        };
+        prefix_budget = left;
+        remaining -= cost;
+        prefix_end = offset + ch.len_utf8();
+    }
+    let mut suffix_start = text.len();
+    if !marker.is_empty() {
+        for (offset, ch) in text[prefix_end..].char_indices().rev() {
+            let Some(left) = remaining.checked_sub(json_char_bytes(ch)) else {
+                break;
+            };
+            remaining = left;
+            suffix_start = prefix_end + offset;
+        }
+    }
+    Cow::Owned(format!(
+        "{}{marker}{}",
+        &text[..prefix_end],
+        &text[suffix_start..]
+    ))
+}
+
+fn json_char_bytes(ch: char) -> usize {
+    match ch {
+        '"' | '\\' | '\u{0008}' | '\t' | '\n' | '\u{000c}' | '\r' => 2,
+        '\u{0000}'..='\u{001f}' => 6,
+        _ => ch.len_utf8(),
+    }
 }
 
 struct AsciiJsonFormatter;
@@ -121,8 +182,35 @@ mod tests {
     use serde_json::Value;
     use serde_json::json;
 
+    use super::json_char_bytes;
+    use super::serialized_json_bytes;
     use super::to_ascii_json_string;
     use super::to_json_string_bounded;
+    use super::truncate_json_string;
+
+    #[test]
+    fn truncate_json_string_keeps_escaped_text_within_the_serialized_budget() {
+        let sample = ('\0'..='\u{007f}')
+            .chain("é文🧭".chars())
+            .collect::<String>();
+        assert_eq!(
+            sample.chars().map(json_char_bytes).sum::<usize>(),
+            serialized_json_bytes(&sample).expect("serialize sample") - 2
+        );
+        for budget in 0..sample.len() {
+            let fitted = truncate_json_string(&sample, budget, "…");
+            assert!(serialized_json_bytes(fitted.as_ref()).expect("serialize fit") <= budget + 2);
+        }
+        assert_eq!(truncate_json_string("head\tZ", /*budget*/ 6, "…"), "h…Z");
+        assert_eq!(
+            truncate_json_string("\u{0001}abcdZ", /*budget*/ 10, "…"),
+            "\u{0001}…Z"
+        );
+        assert_eq!(
+            truncate_json_string("abcefg\u{0001}", /*budget*/ 10, "…"),
+            "a…\u{0001}"
+        );
+    }
 
     #[test]
     fn to_ascii_json_string_escapes_non_ascii_strings() {

@@ -916,6 +916,12 @@ async fn additional_context_values_are_truncated_before_model_input(
     let escaped_source_key = format!("{}\t", "\u{0001}".repeat(511));
     let escaped_source_start = format!("<{escaped_source_key}>");
     let escaped_source_end = format!("</{escaped_source_key}>");
+    let tightly_framed_key = "\u{0001}".repeat(512);
+    let tightly_framed_value = format!("framed-head-{}-framed-tail", "s".repeat(20_000));
+    let escaped_value = format!(
+        "{}Z",
+        "\u{0001}".repeat(if tool_outputs { 21 } else { 128 })
+    );
     let untruncated_browser_fragment =
         format!("<external_browser_info>{long_browser_value}</external_browser_info>");
     let untruncated_automation_fragment =
@@ -951,8 +957,12 @@ async fn additional_context_values_are_truncated_before_model_input(
                 ),
                 (
                     escaped_source_key,
+                    AdditionalContextEntry::new(escaped_value, AdditionalContextKind::Application),
+                ),
+                (
+                    tightly_framed_key,
                     AdditionalContextEntry::new(
-                        format!("{}Z", "\u{0001}".repeat(128)),
+                        tightly_framed_value,
                         AdditionalContextKind::Application,
                     ),
                 ),
@@ -974,10 +984,11 @@ async fn additional_context_values_are_truncated_before_model_input(
                     || text.starts_with("<external_browser_info>")
                     || text.contains(">release summary</")
                     || text.starts_with(&escaped_source_start)
+                    || text.contains(">framed-head-")
             }) || (item["type"] == "function_call_output" && item["name"] == "browser_info")
         })
         .collect::<Vec<_>>();
-    assert_eq!(context_items.len(), 4);
+    assert_eq!(context_items.len(), 5);
     for item in context_items {
         assert!(serde_json::to_vec(&item)?.len() <= MAX_EXPECTED_EXTERNAL_CONTEXT_ITEM_BYTES);
     }
@@ -994,8 +1005,22 @@ async fn additional_context_values_are_truncated_before_model_input(
         .into_iter()
         .find(|text| text.starts_with(&escaped_source_start))
         .expect("retained escaped source context");
-    assert!(escaped_source.contains("tokens truncated"));
-    assert!(escaped_source.ends_with(&format!("Z{escaped_source_end}")));
+    assert_eq!(
+        escaped_source,
+        format!("{escaped_source_start}\u{0001}…tokens truncated…Z{escaped_source_end}")
+    );
+    let tightly_framed_source = request
+        .message_input_texts("developer")
+        .into_iter()
+        .find(|text| text.contains(">framed-head-"))
+        .expect("retained context with reduced framing");
+    let (label, body) = tightly_framed_source
+        .split_once('>')
+        .expect("context opening tag");
+    assert!(label.starts_with("<context_"));
+    assert!(body.starts_with("framed-head-"));
+    assert!(body.contains("…tokens truncated…"));
+    assert!(body.ends_with(&format!("-framed-tail</{}>", &label[1..])));
     let developer_texts = request
         .message_input_texts("developer")
         .into_iter()

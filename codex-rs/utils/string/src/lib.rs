@@ -4,6 +4,7 @@ mod truncate;
 pub use json::serialized_json_bytes;
 pub use json::to_ascii_json_string;
 pub use json::to_json_string_bounded;
+pub use json::truncate_json_string;
 pub use truncate::TextTruncation;
 pub use truncate::approx_bytes_for_tokens;
 pub use truncate::approx_token_count;
