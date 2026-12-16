@@ -36,38 +36,51 @@ async function installWrapper(directory, executable) {
 test(
   "A synthetic SIGINT in the Windows launcher preserves the child's exit code",
   { skip: process.platform !== "win32" },
-  async () => {
+  async (t) => {
     const directory = await mkdtemp(path.join(tmpdir(), "codex-npm-signal-"));
-    try {
-      const wrapper = await installWrapper(directory, process.execPath);
-      // Deliver SIGINT to the launcher without signaling the test runner's console.
-      const preload = path.join(directory, "interrupt.cjs");
-      await writeFile(
+    t.after(() =>
+      rm(directory, { recursive: true, force: true, maxRetries: 10 }),
+    );
+    const wrapper = await installWrapper(directory, process.execPath);
+    // Deliver SIGINT to the launcher without signaling the test runner's console.
+    const preload = path.join(directory, "interrupt.cjs");
+    await writeFile(
+      preload,
+      'process.once("message", () => process.send({ handled: process.emit("SIGINT") }));',
+    );
+    const launcher = spawn(
+      process.execPath,
+      [
+        "--require",
         preload,
-        'process.once("message", () => process.send({ handled: process.emit("SIGINT") }));',
-      );
-      const launcher = spawn(
-        process.execPath,
-        [
-          "--require",
-          preload,
-          wrapper,
-          "-e",
-          'process.stdin.once("data", () => process.exit(17)); console.log("ready");',
-        ],
-        { stdio: ["pipe", "pipe", "inherit", "ipc"], timeout: 10_000 },
-      );
-      const exit = once(launcher, "exit");
-      let reply;
-      launcher.once("message", (message) => {
-        reply = message;
-        launcher.stdin.end("finish");
-      });
-      launcher.stdout.once("data", () => launcher.send("interrupt"));
+        wrapper,
+        "-e",
+        `process.stdin.once("data", () => process.exit(17));
+         process.stdin.once("end", () => process.exit(1));
+         console.log("ready");`,
+      ],
+      { stdio: ["pipe", "pipe", "inherit", "ipc"], timeout: 10_000 },
+    );
+    const exit = once(launcher, "exit");
+    let reply;
+    launcher.once("message", (message) => {
+      reply = message;
+      launcher.stdin.end("finish");
+    });
+    const interrupt = () => {
+      if (launcher.connected) {
+        launcher.send("interrupt", (error) => {
+          if (error) launcher.stdin.destroy();
+        });
+      }
+    };
+    launcher.stdout.once("data", interrupt);
+    try {
       assert.deepEqual(await exit, [17, null]);
       assert.deepEqual(reply, { handled: true });
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      launcher.stdout.off("data", interrupt);
+      launcher.stdin.destroy();
     }
   },
 );
