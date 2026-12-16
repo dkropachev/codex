@@ -888,7 +888,7 @@ async fn additional_context_values_are_truncated_before_model_input(
 ) -> Result<()> {
     skip_if_no_network!(Ok(()));
 
-    const MAX_EXPECTED_EXTERNAL_CONTEXT_TEXT_BYTES: usize = 5 * 1024;
+    const MAX_EXPECTED_EXTERNAL_CONTEXT_ITEM_BYTES: usize = 10_000;
 
     let server = start_mock_server().await;
     let request = mount_sse_once(
@@ -906,8 +906,16 @@ async fn additional_context_values_are_truncated_before_model_input(
         })
         .build_with_auto_env(&server)
         .await?;
-    let long_browser_value = format!("browser-head-{}browser-tail", "b".repeat(40_000));
-    let long_automation_value = format!("automation-head-{}automation-tail", "a".repeat(40_000));
+    let long_browser_value = format!("browser-head-{}browser-tail", "b".repeat(80_000));
+    let window_detail = "Window title: \"Activity\"\n";
+    let long_automation_value = format!(
+        "automation-head-{}automation-tail",
+        window_detail.repeat(4_000)
+    );
+    let long_source_key = "document_reference_".repeat(40);
+    let escaped_source_key = format!("{}\t", "\u{0001}".repeat(511));
+    let escaped_source_start = format!("<{escaped_source_key}>");
+    let escaped_source_end = format!("</{escaped_source_key}>");
     let untruncated_browser_fragment =
         format!("<external_browser_info>{long_browser_value}</external_browser_info>");
     let untruncated_automation_fragment =
@@ -934,6 +942,20 @@ async fn additional_context_values_are_truncated_before_model_input(
                         AdditionalContextKind::Untrusted,
                     ),
                 ),
+                (
+                    long_source_key.clone(),
+                    AdditionalContextEntry::new(
+                        "release summary".to_owned(),
+                        AdditionalContextKind::Application,
+                    ),
+                ),
+                (
+                    escaped_source_key,
+                    AdditionalContextEntry::new(
+                        format!("{}Z", "\u{0001}".repeat(128)),
+                        AdditionalContextKind::Application,
+                    ),
+                ),
             ])),
         )
         .await?;
@@ -943,6 +965,37 @@ async fn additional_context_values_are_truncated_before_model_input(
     .await;
 
     let request = request.single_request();
+    let context_items = request
+        .input()
+        .into_iter()
+        .filter(|item| {
+            item["content"][0]["text"].as_str().is_some_and(|text| {
+                text.starts_with("<automation_info>")
+                    || text.starts_with("<external_browser_info>")
+                    || text.contains(">release summary</")
+                    || text.starts_with(&escaped_source_start)
+            }) || (item["type"] == "function_call_output" && item["name"] == "browser_info")
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(context_items.len(), 4);
+    for item in context_items {
+        assert!(serde_json::to_vec(&item)?.len() <= MAX_EXPECTED_EXTERNAL_CONTEXT_ITEM_BYTES);
+    }
+    let long_source = request
+        .message_input_texts("developer")
+        .into_iter()
+        .find(|text| text.contains(">release summary</"))
+        .expect("retained document context");
+    let (label, _) = long_source.split_once('>').expect("document context tag");
+    assert!(label.len() < long_source_key.len());
+    assert!(long_source.ends_with(&format!("</{}>", &label[1..])));
+    let escaped_source = request
+        .message_input_texts("developer")
+        .into_iter()
+        .find(|text| text.starts_with(&escaped_source_start))
+        .expect("retained escaped source context");
+    assert!(escaped_source.contains("tokens truncated"));
+    assert!(escaped_source.ends_with(&format!("Z{escaped_source_end}")));
     let developer_texts = request
         .message_input_texts("developer")
         .into_iter()
@@ -953,13 +1006,13 @@ async fn additional_context_values_are_truncated_before_model_input(
     };
     assert!(automation_text.starts_with(&format!(
         "<automation_info>automation-head-{}",
-        "a".repeat(1024)
+        window_detail.repeat(100)
     )));
     assert!(automation_text.contains("tokens truncated"));
     assert!(automation_text.ends_with("automation-tail</automation_info>"));
     assert!(automation_text.len() < untruncated_automation_fragment.len());
     assert!(
-        automation_text.len() <= MAX_EXPECTED_EXTERNAL_CONTEXT_TEXT_BYTES,
+        automation_text.len() <= MAX_EXPECTED_EXTERNAL_CONTEXT_ITEM_BYTES,
         "application additional context was not capped before model input: {} bytes",
         automation_text.len()
     );
@@ -974,12 +1027,14 @@ async fn additional_context_values_are_truncated_before_model_input(
         assert_eq!(outputs[0]["name"], "browser_info");
         assert_eq!(outputs[0]["namespace"], "agent");
         let body = outputs[0]["output"].as_str().expect("text output");
-        assert!(body.starts_with(&format!("browser-head-{}", "b".repeat(1024))));
+        assert!(body.starts_with(&format!("browser-head-{}", "b".repeat(4_000))));
         assert!(body.ends_with("browser-tail"));
         assert!(body.contains("tokens truncated"));
-        assert!(body.len() <= MAX_EXPECTED_EXTERNAL_CONTEXT_TEXT_BYTES);
+        assert!(body.len() <= MAX_EXPECTED_EXTERNAL_CONTEXT_ITEM_BYTES);
+        let mut hidden_edit = long_automation_value.clone();
+        hidden_edit.replace_range(40_000..40_001, "c");
         let mut changed_middle = long_browser_value.clone();
-        changed_middle.replace_range(20_000..20_001, "c");
+        changed_middle.replace_range(40_000..40_001, "c");
         let changed_prefix = changed_middle.replacen("browser-head", "browser-view", 1);
         for (value, expected_count) in [(changed_middle, 1), (changed_prefix, 2)] {
             let next = mount_sse_once(&server, sse(vec![ev_completed("updated-context")])).await;
@@ -994,7 +1049,7 @@ async fn additional_context_values_are_truncated_before_model_input(
                             "automation_info".to_owned(),
                             AdditionalContextEntry {
                                 name: None,
-                                value: long_automation_value.clone(),
+                                value: hidden_edit.clone(),
                                 kind: AdditionalContextKind::Application,
                             },
                         ),
@@ -1014,6 +1069,13 @@ async fn additional_context_values_are_truncated_before_model_input(
             })
             .await;
             let next = next.single_request();
+            assert_eq!(
+                next.message_input_texts("developer")
+                    .into_iter()
+                    .filter(|text| text.starts_with("<automation_info>"))
+                    .collect::<Vec<_>>(),
+                developer_texts
+            );
             let outputs = next.inputs_of_type("function_call_output");
             assert_eq!(outputs.len(), expected_count);
             assert_eq!(outputs[0]["output"], body);
@@ -1036,13 +1098,13 @@ async fn additional_context_values_are_truncated_before_model_input(
     assert_eq!(user_text, "summarize context");
     assert!(external_text.starts_with(&format!(
         "<external_browser_info>browser-head-{}",
-        "b".repeat(1024)
+        "b".repeat(4_000)
     )));
     assert!(external_text.contains("tokens truncated"));
     assert!(external_text.ends_with("browser-tail</external_browser_info>"));
     assert!(external_text.len() < untruncated_browser_fragment.len());
     assert!(
-        external_text.len() <= MAX_EXPECTED_EXTERNAL_CONTEXT_TEXT_BYTES,
+        external_text.len() <= MAX_EXPECTED_EXTERNAL_CONTEXT_ITEM_BYTES,
         "untrusted additional context was not capped before model input: {} bytes",
         external_text.len()
     );
@@ -1088,32 +1150,32 @@ async fn additional_context_metrics_record_submitted_sizes_and_truncation(
             "application_limit",
             application,
             None,
-            "a".repeat(4_000),
+            "a".repeat(9_000),
             false,
         ),
         (
             "application_over",
             application,
             None,
-            "a".repeat(4_001),
+            "a".repeat(10_001),
             true,
         ),
         (
             "opaque_named_limit",
             untrusted,
             Some("browser_limit"),
-            "b".repeat(4_000),
+            "b".repeat(9_000),
             false,
         ),
         (
             "opaque_named_over",
             untrusted,
             Some("browser_over"),
-            "b".repeat(4_001),
+            "b".repeat(10_001),
             true,
         ),
         // Size is measured in UTF-8 bytes; the unnamed entry must not acquire a key-derived label.
-        ("opaque_unnamed", untrusted, None, "é".repeat(2_001), true),
+        ("opaque_unnamed", untrusted, None, "é".repeat(5_001), true),
         ("opaque_empty", untrusted, None, String::new(), false),
     ];
     let values = cases
@@ -1129,6 +1191,7 @@ async fn additional_context_metrics_record_submitted_sizes_and_truncation(
             )
         })
         .collect::<BTreeMap<_, _>>();
+    let mut retained_sizes = BTreeMap::new();
     for turn in 0..2 {
         let request = mount_sse_once(&server, sse(vec![ev_completed("context-metrics")])).await;
         thread
@@ -1155,20 +1218,45 @@ async fn additional_context_metrics_record_submitted_sizes_and_truncation(
             request.inputs_of_type("function_call_output").len(),
             if tool_outputs { 4 } else { 0 }
         );
-        for (key, kind, _, _, _) in &cases {
-            let role = match kind {
-                AdditionalContextKind::Application => "developer",
-                AdditionalContextKind::Untrusted if tool_outputs => continue,
-                AdditionalContextKind::Untrusted => "user",
-            };
-            assert_eq!(
-                request
-                    .message_input_texts(role)
+        for (key, kind, name, original, truncated) in &cases {
+            let body = if *kind == untrusted && tool_outputs {
+                let tool_name = name.unwrap_or(key);
+                let outputs = request.inputs_of_type("function_call_output");
+                let output = outputs
                     .iter()
-                    .filter(|text| text.contains(key))
-                    .count(),
-                1,
-            );
+                    .find(|item| item["name"] == tool_name)
+                    .expect("retained context output");
+                assert!(serde_json::to_vec(output)?.len() <= 10_000);
+                output["output"]
+                    .as_str()
+                    .expect("context output text")
+                    .to_owned()
+            } else {
+                let (role, tag) = match kind {
+                    AdditionalContextKind::Application => ("developer", key.to_string()),
+                    AdditionalContextKind::Untrusted => ("user", format!("external_{key}")),
+                };
+                let prefix = format!("<{tag}>");
+                let suffix = format!("</{tag}>");
+                let texts = request.message_input_texts(role);
+                let context = texts
+                    .iter()
+                    .filter_map(|text| text.strip_prefix(&prefix)?.strip_suffix(&suffix))
+                    .collect::<Vec<_>>();
+                let [body] = context.as_slice() else {
+                    panic!("expected one retained context message for {key}");
+                };
+                (*body).to_owned()
+            };
+            if *truncated {
+                assert!(body.contains("tokens truncated"));
+                assert!(body.len() < original.len());
+            } else {
+                assert_eq!(&body, original);
+            }
+            if let Some(previous) = retained_sizes.insert(*key, body.len()) {
+                assert_eq!(previous, body.len());
+            }
         }
     }
 
@@ -1217,7 +1305,7 @@ async fn additional_context_metrics_record_submitted_sizes_and_truncation(
     }
     let mut expected_counts = BTreeMap::new();
     let mut expected_sizes = BTreeMap::new();
-    for (_, kind, name, value, truncated) in cases {
+    for (key, kind, name, value, truncated) in cases {
         let kind = match kind {
             AdditionalContextKind::Application => "application",
             AdditionalContextKind::Untrusted => "untrusted",
@@ -1231,12 +1319,7 @@ async fn additional_context_metrics_record_submitted_sizes_and_truncation(
             tags.insert("name".to_string(), name.to_string());
         }
         expected_counts.insert(tags.clone(), 2);
-        // The marker is outside the retained-text budget, so a truncated value can grow.
-        let after_bytes = if truncated {
-            4_000 + "…1 tokens truncated…".len()
-        } else {
-            value.len()
-        };
+        let after_bytes = retained_sizes[key];
         for (stage, bytes) in [("before", value.len()), ("after", after_bytes)] {
             let mut tags = tags.clone();
             tags.insert("stage".to_string(), stage.to_string());

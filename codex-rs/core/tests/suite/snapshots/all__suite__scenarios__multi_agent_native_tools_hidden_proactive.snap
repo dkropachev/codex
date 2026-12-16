@@ -1,6 +1,5 @@
 ---
 source: core/tests/suite/scenarios.rs
-assertion_line: 2521
 expression: "context_snapshot::format_request_history_snapshot(description,\n&mock.requests(),\n&ContextSnapshotOptions::default().include_request_settings(),)"
 ---
 Scenario: Ultra reasoning provides proactive guidance when native tools are disabled.
@@ -85,6 +84,8 @@ Settings:
     Approval policy is currently never. Do not provide the `sandbox_permissions` for any reason, commands will be rejected.
     </permissions instructions>
 05:message/developer:
+    <multi_agent_role>There are 4 available concurrency slots, meaning that up to 4 agents can be active at once, including you.</multi_agent_role>
+06:message/developer:
     <multi_agent_mode>
     Proactive multi-agent delegation is active. Any earlier developer instruction requiring an explicit user...message changes it. User requests override this hint. [hash=0917619915af4b51]
 
@@ -92,7 +93,7 @@ Settings:
 
     Before calling any multi-agent tool, read the full multi-agent skill using its listed package locator. S...context. If the read fails, make note of the blocker. [hash=104096cdd6a881da]
     </multi_agent_mode>
-06:message/user:
+07:message/user:
     <environment_context>
       <cwd><CWD></cwd>
       <shell><HOST_SHELL></shell>
@@ -100,9 +101,9 @@ Settings:
       <timezone><HOST_TIMEZONE></timezone>
       <filesystem><workspace_roots><root><CWD></root></workspace_roots><permission_profile type="disabled"><...e="unrestricted" /></permission_profile></filesystem> [hash=d40b2f45cb028888]
     </environment_context>
-07:message/user:
+08:message/user:
     Check which agents are working under /root before delegating more work.
-08:configuration_update:reasoning={"effort":"xhigh"}
+09:configuration_update:reasoning={"effort":"xhigh"}
 -- request 2 (turn) --
-09:function_call/collaboration.list_agents:{"path_prefix":"/root"}
-10:function_call_output:unsupported call: collaborationlist_agents
+10:function_call/collaboration.list_agents:{"path_prefix":"/root"}
+11:function_call_output:unsupported call: collaborationlist_agents

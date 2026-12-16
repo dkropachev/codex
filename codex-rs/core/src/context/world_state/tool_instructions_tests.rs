@@ -3,7 +3,7 @@ use codex_protocol::models::InternalChatMessageMetadataPassthrough;
 use pretty_assertions::assert_eq;
 use std::collections::HashSet;
 
-#[test_case::test_case(CONTENT_KIND; "namespace instructions")]
+#[test_case::test_case(TOOL_NAMESPACE_INSTRUCTIONS_KIND; "namespace instructions")]
 #[test_case::test_case("tools.incremental_update"; "incremental definitions")]
 #[test_case::test_case("tools.removed_definition"; "removed definitions")]
 fn continuations_preserve_escaped_unicode_payload_metadata_and_identity(kind: &str) {

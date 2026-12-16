@@ -57,6 +57,8 @@ pub(super) struct PreparedTurnInputSettings {
     thread_settings_update: Option<SessionSettingsUpdate>,
     pub(super) start_options: TurnStartOptions,
     app_server_client_info: Option<AppServerClientInfo>,
+    pub(super) goal_daybreak:
+        Option<Arc<crate::agent::helper_daybreak::goal::GoalDaybreakAdmission>>,
 }
 
 impl PreparedTurnInputSettings {
@@ -88,6 +90,7 @@ impl PreparedTurnInputSettings {
             thread_settings_update,
             start_options,
             app_server_client_info: None,
+            goal_daybreak: None,
         })
     }
 
@@ -113,6 +116,7 @@ impl PreparedTurnInputSettings {
         kind: TurnStartKind,
     ) -> CodexResult<Option<Arc<TurnContext>>> {
         let TurnStartOptions {
+            inferred_workspace_kind,
             turn_trigger,
             final_output_json_schema,
             direct_only_tool_namespaces,
@@ -149,6 +153,7 @@ impl PreparedTurnInputSettings {
             prompt_cache_ttl,
             cyber_access_program,
             helper_admission,
+            goal_daybreak: self.goal_daybreak.map(|admission| admission.0.clone()),
         };
         let turn_context = match kind {
             TurnStartKind::User | TurnStartKind::Recovery => Some(
@@ -184,6 +189,11 @@ impl PreparedTurnInputSettings {
                     ..Default::default()
                 },
             );
+        if let Some(kind) = inferred_workspace_kind {
+            turn_context
+                .turn_metadata_state
+                .set_inferred_workspace_kind(kind);
+        }
         if let Some(turn_trigger) = turn_trigger {
             turn_context
                 .turn_metadata_state

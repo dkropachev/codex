@@ -141,6 +141,14 @@ impl ResponsesWebsocketConnection {
                         .await;
                     return;
                 };
+                // Warmup drains events without updating the catalog. Preserve the handshake
+                // ETag until the first generation, and never replay it on a reused connection:
+                // later response metadata may advertise a newer catalog.
+                if !timing_log_context.warmup
+                    && let Some(etag) = ws_stream.handshake_models_etag.take()
+                {
+                    let _ = tx_event.send(Ok(ResponseEvent::ModelsEtag(etag))).await;
+                }
                 let mut completion = None;
                 let result = {
                     let response = run_websocket_response_stream(

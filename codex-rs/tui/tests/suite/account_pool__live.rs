@@ -80,6 +80,11 @@ async fn account_pool_status_renders_in_live_tui() -> Result<()> {
     })
     .await?;
     writer.send(b"\r".to_vec()).await?;
+    wait_for_screen(&mut output_rx, &mut screen, "status overview", |contents| {
+        contents.contains("Session status")
+    })
+    .await?;
+    writer.send(b"\x1b[D".to_vec()).await?;
 
     wait_for_screen(
         &mut output_rx,
@@ -87,7 +92,11 @@ async fn account_pool_status_renders_in_live_tui() -> Result<()> {
         "account-pool status output",
         |contents| {
             contents.contains("codex-pro pool (2 members, 0 unavailable)")
-                && contents.contains("active: work-pro / work@example.com / Pro")
+                && contents
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .contains("active: work-pro / work@example.com / Pro")
         },
     )
     .await?;

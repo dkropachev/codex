@@ -115,6 +115,7 @@ impl ChatWidget {
         self.thread_id = Some(session.thread_id);
         self.read_only_history = session.read_only_history;
         self.thread_settings_confirmed = session.thread_settings_confirmed;
+        self.confirmed_permissions = session.confirmed_permissions.clone();
         self.sync_context_window_visibility();
         self.daybreak_enabled = self.config.features.enabled(Feature::CliDaybreak)
             && session.daybreak_enabled
@@ -138,8 +139,10 @@ impl ChatWidget {
         if self.pending_user_collaboration_mode.is_some() && pending_mode_to_preserve.is_none() {
             self.pending_user_collaboration_mode = None;
         }
+        self.set_model_provider(&session.model_provider_id);
         if previous_thread_id != self.thread_id {
-            if (previous_thread_id.is_some() || cwd_changed)
+            if self.model_popup_request_id.is_none()
+                && (previous_thread_id.is_some() || cwd_changed)
                 && self.status_account_display == Some(StatusAccountDisplay::ApiKey)
             {
                 self.refresh_account_scoped_models();
@@ -148,6 +151,7 @@ impl ChatWidget {
             self.automatic_model_switch_state =
                 backend_banners::AutomaticModelSwitchState::default();
             self.recent_auto_review_denials = Default::default();
+            self.dismiss_status_view();
             self.clear_thread_usage_state();
         }
         let has_turn_history =
@@ -169,7 +173,6 @@ impl ChatWidget {
         if let Ok(native_cwd) = session.cwd.to_abs_path() {
             self.config.cwd = native_cwd;
         }
-        self.config.model_provider_id = session.model_provider_id.clone();
         if previous_thread_id.is_none()
             && let Some(event) = crate::app::provider::refresh_list_if_present(self)
         {
@@ -411,6 +414,7 @@ impl ChatWidget {
         self.review.reset_for_thread_change();
         self.recent_auto_review_denials = Default::default();
         self.transcript.take_active_cell();
+        self.transcript.pending_command_rows.clear();
         self.transcript.reset_copy_history();
         self.transcript.reset_turn_flags();
         for turn in retained_turns {

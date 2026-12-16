@@ -1,0 +1,10 @@
+---
+source: tui/src/chatwidget/tests/workflows__slash_commands.rs
+expression: "render_bottom_popup(&chat, 80)"
+---
+› /code-review  Run review.
+  /code-report  Show a report.
+
+› /code-r
+
+  GPT-5.6-Sol default · /tmp/project

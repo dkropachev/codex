@@ -403,6 +403,9 @@ notice.model_migrations."gpt-5.6-terra" = "gpt-6-sol"
 approval_policy = "on-request"
 sandbox_mode = "danger-full-access"
 
+[tui]
+disable_paste_burst = true
+
 [model_providers.mock_provider]
 name = "Mock provider for test"
 base_url = "{server_uri}/v1"

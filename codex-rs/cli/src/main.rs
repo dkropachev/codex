@@ -48,7 +48,6 @@ use std::io::IsTerminal;
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Arc;
-use supports_color::Stream;
 
 const FORK_INSTALLER_URL: &str =
     "https://github.com/dkropachev/codex/releases/latest/download/install.sh";
@@ -122,7 +121,6 @@ use codex_models_manager::manager::RefreshStrategy;
 use codex_protocol::auth::AuthMode;
 use codex_protocol::protocol::AskForApproval;
 use codex_protocol::user_input::UserInput;
-use codex_terminal_detection::TerminalName;
 
 /// Codex CLI
 ///
@@ -367,6 +365,9 @@ struct DebugTraceReduceCommand {
 
 #[derive(Debug, Parser)]
 struct AgentsCommand {
+    #[clap(flatten)]
+    cloud: codex_utils_cli::CloudOptions,
+
     /// Run the agents overview with an embedded app server.
     #[arg(long)]
     no_daemon: bool,
@@ -868,10 +869,7 @@ fn handle_app_exit(
             eprintln!("{warning}");
         }
     } else {
-        let color_enabled = supports_color::on(Stream::Stdout).is_some();
-        for line in exit_info.format_exit_messages(color_enabled) {
-            println!("{line}");
-        }
+        exit_info.print_exit_messages();
     }
     if is_fatal {
         std::io::stdout().flush()?;
@@ -1135,6 +1133,20 @@ async fn dispatch_cli(
     interactive.daemon_cli_executable = daemon_cli_executable
         .clone()
         .and_then(|path| AbsolutePathBuf::from_absolute_path(path).ok());
+    if (interactive.cloud.enabled || interactive.cloud.environment.is_some())
+        && !matches!(
+            subcommand,
+            None | Some(Subcommand::Agents(_) | Subcommand::Resume(_))
+        )
+    {
+        anyhow::bail!("--cloud supports interactive sessions, agents, and resume");
+    }
+    if let Some(Subcommand::Fork(command)) = &subcommand
+        && (command.config_overrides.0.cloud.enabled
+            || command.config_overrides.0.cloud.environment.is_some())
+    {
+        anyhow::bail!("Cloud does not support fork");
+    }
     reject_unsupported_worktree_for_subcommand(interactive.shared.worktree, &subcommand)?;
     // Fold --enable/--disable into config overrides so they flow to all subcommands.
     let toggle_overrides = feature_toggles.to_overrides()?;
@@ -1168,14 +1180,19 @@ async fn dispatch_cli(
         .and_then(|options| options.remote.remote_auth_token_env.clone())
         .or(remote.remote_auth_token_env);
     if let Some(options) = agents_options {
+        let mut cloud = options.cloud.clone();
+        cloud.inherit(interactive.cloud);
+        interactive.cloud = cloud;
         interactive.cwd = options.cwd.clone().or(interactive.cwd.take());
         interactive.no_alt_screen |= options.no_alt_screen;
         interactive.no_daemon |= options.no_daemon;
     }
     let root_strict_config = interactive.strict_config;
-    interactive
-        .shared
-        .take_auto_review_config_overrides(&mut root_config_overrides);
+    if !matches!(subcommand, Some(Subcommand::Resume(_))) {
+        interactive
+            .shared
+            .take_auto_review_config_overrides(&mut root_config_overrides);
+    }
     reject_root_strict_config_for_subcommand(root_strict_config, &subcommand)?;
     if let Some(subcommand) = subcommand.as_ref() {
         profile_v2_for_subcommand(&interactive, subcommand)?;
@@ -1379,10 +1396,10 @@ async fn dispatch_cli(
                 root_remote_auth_token_env.as_deref(),
                 subcommand.as_ref(),
             )?;
-            if startup_config.print_startup_config {
+            if startup_config.print_startup_config || startup_config.startup_oauth {
                 anyhow::ensure!(
                     subcommand.is_none(),
-                    "--print-startup-config cannot run a subcommand"
+                    "startup configuration modes cannot run a subcommand"
                 );
                 codex_app_server::print_startup_config(
                     arg0_paths,
@@ -1477,7 +1494,9 @@ async fn dispatch_cli(
                                 continue;
                             }
                             let value = if let Some(table) = value.as_table() {
-                                let Some(enabled) = table.get("enabled") else {
+                                let Some(enabled) =
+                                    table.get(codex_features::feature_toggle_field(name))
+                                else {
                                     continue;
                                 };
                                 enabled
@@ -2383,9 +2402,6 @@ async fn run_debug_prompt_input_command(
             max_context_tokens: config.skill_max_context_tokens,
             bundled_skills_enabled: config.bundled_skills_enabled(),
             cloud_skill_enabled: config.cloud_skill_enabled,
-            shadow_selection_enabled: config
-                .features
-                .enabled(codex_features::Feature::SkillSearch),
         }
     });
     let prompt_input = codex_core::build_prompt_input(
@@ -2718,21 +2734,18 @@ async fn run_interactive_tui(
         interactive.prompt = Some(prompt.replace("\r\n", "\n").replace('\r', "\n"));
     }
 
-    let terminal_info = codex_terminal_detection::terminal_info();
-    if terminal_info.name == TerminalName::Dumb {
+    if let Some(reason) = codex_tui::interactive_terminal_warning() {
         if !(std::io::stdin().is_terminal() && std::io::stderr().is_terminal()) {
-            return Ok(AppExitInfo::fatal(
-                "TERM is set to \"dumb\". Refusing to start the interactive TUI because no terminal is available for a confirmation prompt (stdin/stderr is not a TTY). Run in a supported terminal or unset TERM.",
-            ));
+            return Ok(AppExitInfo::fatal(format!(
+                "{reason}. Refusing to start the interactive TUI because no terminal is available for a confirmation prompt (stdin/stderr is not a TTY). Run in a supported terminal or unset TERM."
+            )));
         }
 
-        eprintln!(
-            "WARNING: TERM is set to \"dumb\". Codex's interactive TUI may not work in this terminal."
-        );
+        eprintln!("WARNING: {reason}. Codex's interactive TUI may not work in this terminal.");
         if !confirm("Continue anyway? [y/N]: ")? {
-            return Ok(AppExitInfo::fatal(
-                "Refusing to start the interactive TUI because TERM is set to \"dumb\". Run in a supported terminal or unset TERM.",
-            ));
+            return Ok(AppExitInfo::fatal(format!(
+                "Refusing to start the interactive TUI because {reason}. Run in a supported terminal or unset TERM."
+            )));
         }
     }
 
@@ -2855,6 +2868,26 @@ fn finalize_resume_interactive(
     interactive.resume_show_all = show_all;
     interactive.resume_include_non_interactive = include_non_interactive;
 
+    // Extract the preset before merging launch flags so it cannot erase root permissions
+    // or force an embedded server. Keep its position relative to explicit -c overrides.
+    if interactive.auto_review || resume_cli.auto_review {
+        let overrides_root_permissions = resume_cli.auto_review;
+        let mut config = root_config_overrides.clone();
+        interactive
+            .shared
+            .take_auto_review_config_overrides(&mut config);
+        config
+            .raw_overrides
+            .extend(resume_cli.config_overrides.raw_overrides.iter().cloned());
+        resume_cli
+            .shared
+            .take_auto_review_config_overrides(&mut config);
+        interactive.resume_approval_preset = Some(codex_tui::ResumeApprovalPreset {
+            config,
+            overrides_root_permissions,
+        });
+    }
+
     // Merge resume-scoped flags and overrides with highest precedence.
     merge_interactive_cli_flags(&mut interactive, resume_cli);
 
@@ -2924,6 +2957,7 @@ fn finalize_session_archive_interactive(
 /// `-c key=value` overrides with highest precedence.
 fn merge_interactive_cli_flags(interactive: &mut TuiCli, subcommand_cli: TuiCli) {
     let TuiCli {
+        mut cloud,
         shared,
         strict_config,
         approval_policy,
@@ -2934,6 +2968,8 @@ fn merge_interactive_cli_flags(interactive: &mut TuiCli, subcommand_cli: TuiCli)
         mut config_overrides,
         ..
     } = subcommand_cli;
+    cloud.inherit(std::mem::take(&mut interactive.cloud));
+    interactive.cloud = cloud;
     let subcommand_auto_review = shared.auto_review;
     interactive
         .shared
@@ -3079,10 +3115,6 @@ enabled = true
             feature_toggles: _,
             remote: _,
         } = cli;
-        interactive
-            .shared
-            .take_auto_review_config_overrides(&mut root_overrides);
-
         let Subcommand::Resume(ResumeCommand {
             session_id,
             last,
@@ -3529,8 +3561,11 @@ enabled = true
             interactive.approval_policy,
             Some(codex_utils_cli::ApprovalModeCliArg::Never)
         );
+        assert!(interactive.config_overrides.raw_overrides.is_empty());
+        let preset = interactive.resume_approval_preset.unwrap();
+        assert!(!preset.overrides_root_permissions);
         assert_eq!(
-            interactive.config_overrides.raw_overrides,
+            preset.config.raw_overrides,
             vec![
                 r#"approvals_reviewer="auto_review""#.to_string(),
                 r#"approval_policy="on-request""#.to_string(),
@@ -3540,23 +3575,30 @@ enabled = true
     }
 
     #[test]
-    fn later_approve_for_me_overrides_root_tui_approval_policy() {
+    fn resume_preset_preserves_root_permissions_for_later_sessions() {
         let interactive = finalize_resume_from_args(&[
             "codex",
             "--ask-for-approval",
             "never",
+            "--sandbox",
+            "read-only",
             "resume",
             "--approve-for-me",
         ]);
-
-        assert!(interactive.approval_policy.is_none());
-        assert_eq!(
-            interactive.config_overrides.raw_overrides,
-            vec![
-                r#"approvals_reviewer="auto_review""#.to_string(),
-                r#"approval_policy="on-request""#.to_string(),
-                r#"sandbox_mode="workspace-write""#.to_string(),
-            ]
+        assert_matches!(
+            interactive.approval_policy,
+            Some(codex_utils_cli::ApprovalModeCliArg::Never)
+        );
+        assert_matches!(
+            interactive.sandbox_mode,
+            Some(codex_utils_cli::SandboxModeCliArg::ReadOnly)
+        );
+        assert!(interactive.config_overrides.raw_overrides.is_empty());
+        assert!(
+            interactive
+                .resume_approval_preset
+                .unwrap()
+                .overrides_root_permissions
         );
     }
 
@@ -3981,24 +4023,13 @@ enabled = true
                 thread_id,
                 thread_name: thread_name.map(str::to_string),
             }),
-            archive_warnings: Vec::new(),
-            disconnect_info: None,
-            update_action: None,
-            exit_reason: ExitReason::UserRequested,
+            ..Default::default()
         }
     }
 
     #[test]
     fn format_exit_messages_skips_zero_usage() {
-        let exit_info = AppExitInfo {
-            token_usage: TokenUsage::default(),
-            thread_id: None,
-            resume_hint: None,
-            archive_warnings: Vec::new(),
-            disconnect_info: None,
-            update_action: None,
-            exit_reason: ExitReason::UserRequested,
-        };
+        let exit_info = AppExitInfo::default();
         let lines = exit_info.format_exit_messages(/*color_enabled*/ false);
         assert!(lines.is_empty());
     }
@@ -4052,13 +4083,9 @@ enabled = true
     #[test]
     fn format_exit_messages_includes_session_id_for_fatal_exit_without_resume_hint() {
         let exit_info = AppExitInfo {
-            token_usage: TokenUsage::default(),
             thread_id: Some(ThreadId::from_string("123e4567-e89b-12d3-a456-426614174000").unwrap()),
-            resume_hint: None,
-            archive_warnings: Vec::new(),
-            disconnect_info: None,
-            update_action: None,
             exit_reason: ExitReason::Fatal("boom".to_string()),
+            ..Default::default()
         };
         let lines = exit_info.format_exit_messages(/*color_enabled*/ false);
         assert_eq!(

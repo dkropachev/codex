@@ -2,8 +2,6 @@
 source: tui/src/status/account_pool__status_tests.rs
 expression: sanitized
 ---
-/status
-
   >_ OpenAI Codex (v0.0.0)
 
   Visit https://chatgpt.com/settings/usage for up-to-date
@@ -13,10 +11,9 @@ expression: sanitized
   Directory:       [[workspace]]
   Permissions:     Custom (custom permissions with network access, Ask for approval)
   Agents.md:       <none>
-  Account:         codex-pro pool (2 members, 0 unavailable)
-                   active: no active member
-                   work-pro: resets ?, credits ?
-                   personal-pro: resets ?, credits ?
+  Account:         codex-pro pool (2 members, 0 unavailable), active: no active member
+  Pool member:     work-pro: resets ?, credits ?
+  Pool member:     personal-pro: resets ?, credits ?
 
   Context window:  100% left (750 used / 272K)
   Limits:          data not available yet

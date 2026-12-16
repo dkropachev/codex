@@ -8,7 +8,6 @@ use codex_tools::FunctionsNamespaceFunctionPrefixes;
 use codex_tools::ToolName;
 use codex_tools::ToolSearchInfo;
 use codex_tools::ToolSpec;
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// A tool runtime together with its effective exposure for the current step.
@@ -56,7 +55,7 @@ impl ToolRegistry {
     /// Prepare registered functions and the exec/wait wrappers added later in the plan.
     pub(crate) fn apply_functions_namespace_function_prefixes(
         &mut self,
-        prefixes: Option<&BTreeMap<String, String>>,
+        prefixes: Option<&codex_protocol::openai_models::ToolDescriptionPrefixes>,
     ) {
         let registered = self
             .tools

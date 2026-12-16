@@ -51,6 +51,7 @@ mod test_support;
 mod timestamp_metadata_tests;
 
 use codex_protocol::ThreadId;
+use codex_protocol::protocol::SessionMeta;
 use codex_protocol::protocol::ThreadHistoryMode;
 use codex_protocol::realtime::RealtimeItem;
 use codex_rollout::ResponseItemEnvelope;
@@ -570,10 +571,14 @@ impl ThreadStore for LocalThreadStore {
         )
     }
 
-    fn model_ids(&self) -> Option<Arc<dyn codex_state::SessionModelIdStore>> {
-        self.state_db
+    fn model_ids(&self) -> ThreadStoreResult<Arc<dyn codex_state::SessionModelIdStore>> {
+        let state_db = self
+            .state_db
             .clone()
-            .map(|db| db as Arc<dyn codex_state::SessionModelIdStore>)
+            .ok_or_else(|| ThreadStoreError::Internal {
+                message: "session model IDs require an initialized state database".into(),
+            })?;
+        Ok(state_db)
     }
 
     fn default_history_mode(&self) -> ThreadHistoryMode {
@@ -673,6 +678,13 @@ impl ThreadStore for LocalThreadStore {
         params: LoadThreadHistoryParams,
     ) -> ThreadStoreFuture<'_, StoredThreadHistory> {
         Box::pin(LocalThreadStore::load_history(self, params))
+    }
+
+    fn read_session_meta(
+        &self,
+        params: LoadThreadHistoryParams,
+    ) -> ThreadStoreFuture<'_, SessionMeta> {
+        Box::pin(read_thread::read_session_meta(self, params))
     }
 
     fn load_latest_model_context(
@@ -1344,6 +1356,7 @@ mod tests {
             store,
             params,
             &[user_message_item("legacy-only event"), parent.clone()],
+            /*create_preparation*/ None,
             &mut guard,
         )
         .await
@@ -1885,7 +1898,7 @@ mod tests {
             .await
             .expect_err("indexing must fail");
         first
-            .ensure_no_attached_threads(&[parent])
+            .preflight_delete_threads(&[parent], /*include_fork_references*/ false)
             .await
             .expect("failed creation must not leave an attached rollout");
         assert!(
@@ -2274,7 +2287,7 @@ mod tests {
         assert!(history.items.iter().any(|item| {
             matches!(
                 item,
-                RolloutItem::EventMsg(EventMsg::UserMessage(event)) if event.message == "external history item"
+                RolloutItem::EventMsg { event: EventMsg::UserMessage(event), .. } if event.message == "external history item"
             )
         }));
     }
@@ -2317,7 +2330,7 @@ mod tests {
         assert!(thread.history.expect("history").items.iter().any(|item| {
             matches!(
                 item,
-                RolloutItem::EventMsg(EventMsg::UserMessage(event)) if event.message == "Hello from user"
+                RolloutItem::EventMsg { event: EventMsg::UserMessage(event), .. } if event.message == "Hello from user"
             )
         }));
 
@@ -2408,7 +2421,7 @@ mod tests {
         assert!(history.items.iter().any(|item| {
             matches!(
                 item,
-                RolloutItem::EventMsg(EventMsg::UserMessage(event)) if event.message == "archived live history item"
+                RolloutItem::EventMsg { event: EventMsg::UserMessage(event), .. } if event.message == "archived live history item"
             )
         }));
     }
@@ -2454,7 +2467,13 @@ mod tests {
                 .expect("history")
                 .items
                 .iter()
-                .filter(|item| matches!(item, RolloutItem::EventMsg(EventMsg::UserMessage(_))))
+                .filter(|item| matches!(
+                    item,
+                    RolloutItem::EventMsg {
+                        event: EventMsg::UserMessage(_),
+                        ..
+                    }
+                ))
                 .count(),
             1
         );
@@ -2581,14 +2600,14 @@ mod tests {
         assert!(items.iter().any(|item| {
             matches!(
                 item,
-                RolloutItem::EventMsg(EventMsg::ItemCompleted(event))
+                RolloutItem::EventMsg { event: EventMsg::ItemCompleted(event), .. }
                     if event.turn_id == "turn-1"
             )
         }));
         assert!(!items.iter().any(|item| {
             matches!(
                 item,
-                RolloutItem::EventMsg(EventMsg::UserMessage(event))
+                RolloutItem::EventMsg { event: EventMsg::UserMessage(event), .. }
                     if event.message == "legacy event should not persist"
             )
         }));
@@ -2656,7 +2675,7 @@ mod tests {
         assert!(items.iter().any(|item| {
             matches!(
                 item,
-                RolloutItem::EventMsg(EventMsg::UserMessage(event)) if event.message == expected
+                RolloutItem::EventMsg { event: EventMsg::UserMessage(event), .. } if event.message == expected
             )
         }));
     }

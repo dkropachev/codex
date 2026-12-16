@@ -142,7 +142,6 @@ async fn realtime_sideband_preserves_the_thread_account_pool_assignment() -> Res
                 sideband_base_url: Some(realtime.uri().to_string()),
             }),
             version: Some(RealtimeConversationVersion::V3),
-            voice: None,
         }))
         .await?;
     let started = wait_for_event(&test.codex, |event| {

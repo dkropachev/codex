@@ -1,16 +1,30 @@
-//! Captures a completed Guardian model context using the existing fork replay format.
-//! This snapshot is in memory only; transcript durability remains part of turn completion.
+//! Reads Guardian history lifetimes and captures completed reviewer contexts for fork replay.
+//! Both operate on live state. Transcript durability remains part of turn completion.
 
 use super::session::Session;
 use crate::context::GuardianContextMode;
 use codex_history::CompactedItem;
 use codex_history::RolloutItem;
+use codex_protocol::ThreadId;
 use codex_protocol::protocol::EventMsg;
+use codex_protocol::protocol::MultiAgentVersion;
 use codex_protocol::protocol::TokenCountEvent;
 
 impl Session {
     pub(crate) async fn guardian_review_mode(&self) -> GuardianContextMode {
         self.state.lock().await.history.guardian_review_mode()
+    }
+
+    /// Only MultiAgent V2 workers use a separate root history for review.
+    pub(crate) async fn guardian_root_history_version(&self) -> Option<(ThreadId, u64)> {
+        if !self
+            .multi_agent_version()
+            .is_some_and(MultiAgentVersion::uses_v2_runtime)
+        {
+            return None;
+        }
+        let version = self.state.lock().await.history.reset_version;
+        Some((self.thread_id, version))
     }
 
     pub(crate) async fn guardian_fork_history(&self) -> Vec<RolloutItem> {

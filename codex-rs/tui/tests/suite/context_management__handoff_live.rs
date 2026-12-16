@@ -31,7 +31,8 @@ async fn automatic_handoff_wraps_up_then_plans_and_transfers() -> Result<()> {
     let mut config = std::fs::OpenOptions::new()
         .append(true)
         .open(codex_home.path().join("config.toml"))?;
-    writeln!(config, "\n[tui]\nauto_handoff_threshold_percent = 80")?;
+    // The fixture ends with the TUI table.
+    writeln!(config, "auto_handoff_threshold_percent = 80")?;
     write_auth(codex_home.path())?;
 
     let spawned = spawn_tui(&codex, codex_home.path(), log_dir.path(), workspace.path()).await?;
@@ -316,6 +317,9 @@ trust_level = "trusted"
 
 [projects."{parent_display}"]
 trust_level = "trusted"
+
+[tui]
+disable_paste_burst = true
 "#
         ),
     )?;

@@ -263,6 +263,120 @@ async fn incremental_exec_refresh_splits_large_updates_without_rewriting_history
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn full_exec_refresh_bounds_functions_namespace_instructions() -> Result<()> {
+    skip_if_no_network!(Ok(()));
+    let api = responses::start_mock_server().await;
+    let instructions = "Functions namespace instructions.\n".repeat(/*n*/ 1_300);
+    let mcp = mcp_server(instructions.clone(), "Look up a value.").await;
+    let config = server_config(&mcp);
+    let builder = |structured| {
+        let config = config.clone();
+        test_codex()
+            .with_model_info_override("gpt-5.5", |model| {
+                model.use_responses_lite = true;
+                model.supports_search_tool = false;
+                model.tool_mode = Some(ToolMode::CodeModeOnly);
+            })
+            .with_config(move |builder| {
+                for feature in [
+                    Feature::IncrementalTools,
+                    Feature::IncrementalExecTools,
+                    Feature::NonPrefixedMcpToolNames,
+                ] {
+                    builder.features.enable(feature).expect("enable feature");
+                }
+                builder
+                    .features
+                    .disable(Feature::CodeModeOnlyStrictThirdPartyTools)
+                    .expect("allow direct MCP tools");
+                builder
+                    .features
+                    .set_enabled(Feature::CodeModeAllToolsSchema, structured)
+                    .expect("set tool catalog format");
+                builder.non_prefixed_mcp_tool_servers = Some(vec!["functions".to_string()]);
+                builder.code_mode.direct_only_tool_namespaces = vec!["functions".to_string()];
+                builder
+                    .mcp_servers
+                    .set(std::collections::HashMap::from([(
+                        "functions".to_string(),
+                        config,
+                    )]))
+                    .expect("configure MCP server");
+            })
+            .with_thread_extension(ToolPolicy {
+                allowed_tools: Some(vec![
+                    ToolName::plain("exec"),
+                    ToolName::namespaced("functions", "lookup"),
+                ]),
+                ..Default::default()
+            })
+    };
+    let original = builder(/*structured*/ false)
+        .build_with_auto_env(&api)
+        .await?;
+    wait_for_mcp_server(&original.codex, "functions").await?;
+    let initial = capture(&original, &api).await?;
+    let resumed = builder(/*structured*/ true)
+        .restart_with_auto_env(&api, &original)
+        .await?;
+    wait_for_mcp_server(&resumed.codex, "functions").await?;
+    let refreshed = capture(&resumed, &api).await?;
+    assert_eq!(&refreshed[..initial.len()], initial.as_slice());
+    let delta = &refreshed[initial.len()..];
+    assert_bounded(&initial);
+    assert_bounded(delta);
+
+    assert!(
+        initial
+            .iter()
+            .any(|item| { responses::namespace_child_tool(item, "functions", "lookup").is_some() })
+    );
+    assert_eq!(
+        instruction_text(&initial)
+            .matches(instructions.trim_end())
+            .count(),
+        1
+    );
+    assert!(
+        delta
+            .iter()
+            .any(|item| { responses::namespace_child_tool(item, "functions", "exec").is_some() })
+    );
+    assert_eq!(
+        instruction_text(delta)
+            .matches(instructions.trim_end())
+            .count(),
+        0
+    );
+    let unchanged = capture(&resumed, &api).await?;
+    assert_eq!(&unchanged[..refreshed.len()], refreshed.as_slice());
+    assert_eq!(instruction_text(&unchanged[refreshed.len()..]), "");
+
+    responses::mount_sse_once(
+        &api,
+        responses::sse(vec![
+            json!({
+                "type": "response.output_item.done",
+                "item": {"type": "compaction", "encrypted_content": "checkpoint"},
+            }),
+            responses::ev_completed("compacted"),
+        ]),
+    )
+    .await;
+    resumed.codex.submit(Op::Compact).await?;
+    core_test_support::wait_for_successful_turn(&resumed.codex).await;
+    let compacted = capture(&resumed, &api).await?;
+    assert_bounded(&compacted);
+    assert_eq!(
+        instruction_text(&compacted)
+            .matches(instructions.trim_end())
+            .count(),
+        1
+    );
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn incremental_member_refresh_bounds_final_tool_item() -> Result<()> {
     skip_if_no_network!(Ok(()));
     let api = responses::start_mock_server().await;
@@ -354,7 +468,6 @@ async fn incremental_metadata_refresh_does_not_merge_with_realtime() -> Result<(
             voice_session_id: None,
             transport: None,
             version: Some(RealtimeConversationVersion::V3),
-            voice: None,
         }))
         .await?;
     wait_for_event(&test.codex, |event| {

@@ -660,6 +660,34 @@ async fn bare_workflow_command_dispatches_structured_workflow_op() {
 }
 
 #[tokio::test]
+async fn successful_workflow_commands_move_to_the_top_of_the_popup() {
+    let (mut chat, _rx, mut op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
+    chat.set_feature_enabled(Feature::Workflows, /*enabled*/ true);
+    write_workflow_command(&mut chat, "code-report", "Show a report.");
+    write_workflow_command(&mut chat, "code-review", "Run review.");
+    sync_remote_workflow_commands(&mut chat);
+
+    submit_composer_text(&mut chat, "/code-review");
+    let _ = next_workflow_command(&mut op_rx);
+    chat.bottom_pane
+        .set_composer_text("/code-r".to_string(), Vec::new(), Vec::new());
+    insta::assert_snapshot!(
+        "bare_workflow_command_rank",
+        render_bottom_popup(&chat, /*width*/ 80)
+    );
+
+    submit_composer_text(&mut chat, "/code-report --action list-reports");
+    let _ = next_workflow_command(&mut op_rx);
+
+    chat.bottom_pane
+        .set_composer_text("/code-r".to_string(), Vec::new(), Vec::new());
+    insta::assert_snapshot!(
+        "workflow_command_with_args_rank",
+        render_bottom_popup(&chat, /*width*/ 80)
+    );
+}
+
+#[tokio::test]
 async fn running_workflow_command_uses_standard_task_status_snapshot() {
     let (mut chat, _rx, mut op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
     chat.set_feature_enabled(Feature::Workflows, /*enabled*/ true);
@@ -786,6 +814,7 @@ async fn workflow_command_rejects_malformed_args_without_clearing_draft() {
 async fn queued_workflow_command_dispatches_after_active_turn() {
     let (mut chat, _rx, mut op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
     chat.set_feature_enabled(Feature::Workflows, /*enabled*/ true);
+    write_workflow_command(&mut chat, "code-report", "Show a report.");
     let workflow_dir = write_workflow_command(&mut chat, "code-review", "Run review.");
     sync_remote_workflow_commands(&mut chat);
     chat.thread_id = Some(ThreadId::new());
@@ -807,6 +836,10 @@ async fn queued_workflow_command_dispatches_after_active_turn() {
         })
     );
     assert!(chat.input_queue.queued_user_messages.is_empty());
+
+    chat.bottom_pane
+        .set_composer_text("/code-r".to_string(), Vec::new(), Vec::new());
+    insta::assert_snapshot!(render_bottom_popup(&chat, /*width*/ 80));
 }
 
 #[tokio::test]

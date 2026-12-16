@@ -1,6 +1,5 @@
 ---
 source: core/tests/suite/scenarios_exec_tools.rs
-assertion_line: 427
 expression: snapshot
 ---
 Scenario: Configured exec updates and removals use the catalog wording. Empty overrides omit that wording while retaining the changed definitions and removal keys. Compaction restores the current catalog.
@@ -293,19 +292,15 @@ Scenario: Configured exec updates and removals use the catalog wording. Empty ov
 26:message/user:
     Re-enable echo service entries: echo and cwd.
 27:message/developer:
-    ## Namespace: functions
-    ### `read_mcp_resource`
-    Read a selected resource revision.
-
-    exec tool declaration:
-    ```ts
-    declare const tools: { read_mcp_resource(args: { revision?: number; server: string; uri: string; }): Promise<unknown>; };
-    ```
-28:message/developer:
+    This is an incremental tools update. Previously declared tools remain available for direct calls unless ...here, its latest definition replaces the earlier one. [hash=bceb65fad1afdf9c]
+28:additional_tools/developer (1; hash=b4856febd37762de):
+        - namespace/functions; hash=715c2548a0d73ea4
+          - custom/exec
+29:message/developer:
     <model_instructions>
     The current model is catalog-updated.
     </model_instructions>
-29:message/user:
+30:message/user:
     Combined redefinition: resource revision, common instructions, and shared types.
 
 ## Window 4 (after request 11: settings changed (model))
@@ -423,28 +418,24 @@ Scenario: Configured exec updates and removals use the catalog wording. Empty ov
 26:message/user:
     Re-enable echo service entries: echo and cwd.
 27:message/developer:
-    ## Namespace: functions
-    ### `read_mcp_resource`
-    Read a selected resource revision.
-
-    exec tool declaration:
-    ```ts
-    declare const tools: { read_mcp_resource(args: { revision?: number; server: string; uri: string; }): Promise<unknown>; };
-    ```
-28:message/developer:
+    This is an incremental tools update. Previously declared tools remain available for direct calls unless ...here, its latest definition replaces the earlier one. [hash=bceb65fad1afdf9c]
+28:additional_tools/developer (1; hash=b4856febd37762de):
+        - namespace/functions; hash=715c2548a0d73ea4
+          - custom/exec
+29:message/developer:
     <model_instructions>
     The current model is catalog-updated.
     </model_instructions>
-29:message/user:
+30:message/user:
     Combined redefinition: resource revision, common instructions, and shared types.
-30:message/developer:
+31:message/developer:
     <model_instructions>
     The current model is catalog-compacted.
     </model_instructions>
-31:message/user:
+32:message/user:
     Only common instructions and shared types change: wait for compaction.
 -- request 13 (compaction) --
-32:compaction_trigger
+33:compaction_trigger
 
 ## Window 5 (after request 13: input diverged at item 00)
 -- request 14 (turn) --

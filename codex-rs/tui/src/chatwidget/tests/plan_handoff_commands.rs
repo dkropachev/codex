@@ -275,7 +275,7 @@ async fn unsupported_handoff_image_restores_the_original_command() {
         .expect("current model")
         .input_modalities
         .retain(|modality| *modality != InputModality::Image);
-    Arc::make_mut(&mut chat.model_catalog).models = models;
+    Arc::make_mut(&mut chat.model_catalog).set_models(models);
     let url = "https://example.com/unsupported.png".to_string();
     chat.set_remote_image_urls(vec![url.clone()]);
     chat.bottom_pane

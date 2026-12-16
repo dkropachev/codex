@@ -543,7 +543,9 @@ impl ThreadHistoryBuilder {
         self.current_rollout_index = self.next_rollout_index;
         self.next_rollout_index += 1;
         match item {
-            RolloutItem::EventMsg(event) => self.handle_event(event),
+            RolloutItem::EventMsg { event, .. } => {
+                self.handle_event(event);
+            }
             RolloutItem::Compacted(payload) => self.handle_compacted(payload),
             RolloutItem::ResponseItem(item) => self.handle_response_item(&item.item),
             RolloutItem::InterAgentCommunication(_)
@@ -667,6 +669,7 @@ impl ThreadHistoryBuilder {
                 .moderation
                 .as_ref()
                 .map(|decision| AgentMessageModeration {
+                    prompt_wellbeing_results: decision.prompt_wellbeing_results.clone(),
                     moderated: decision.moderated,
                     display: decision.display.clone(),
                 }),
@@ -1117,6 +1120,7 @@ impl ThreadHistoryBuilder {
             input_images: Vec::new(),
             imagegen_request_id: None,
             generation_id: None,
+            image_metadata: Default::default(),
         });
         self.upsert_item_in_current_turn(item);
     }
@@ -1133,6 +1137,7 @@ impl ThreadHistoryBuilder {
             input_images: payload.input_images.clone(),
             imagegen_request_id: None,
             generation_id: payload.generation_id.clone(),
+            image_metadata: payload.image_metadata.clone(),
         });
         self.upsert_item_in_current_turn(item);
     }
@@ -2801,6 +2806,7 @@ mod tests {
                         input_images: input_images.clone(),
                         imagegen_request_id: None,
                         generation_id: None,
+                        image_metadata: Default::default(),
                     },
                 )),
                 started_at_ms: Some(0),
@@ -2843,6 +2849,7 @@ mod tests {
                 input_images,
                 imagegen_request_id: None,
                 generation_id: None,
+                image_metadata: Default::default(),
             })]
         );
     }
@@ -3108,6 +3115,16 @@ mod tests {
 
     #[test]
     fn replays_file_backed_image_generation_end_events_into_turn_history() {
+        let image_metadata = serde_json::Map::from_iter([
+            (
+                "entries".to_string(),
+                serde_json::json!([{"name": "first", "value": 1.5}]),
+            ),
+            (
+                "futureKey".to_string(),
+                serde_json::json!({"nestedKey": [0, false, null]}),
+            ),
+        ]);
         let items = vec![
             RolloutItem::EventMsg(EventMsg::TurnStarted(TurnStartedEvent {
                 turn_attribution: None,
@@ -3146,6 +3163,7 @@ mod tests {
                     sha256: "ab".repeat(32),
                 }],
                 generation_id: None,
+                image_metadata: image_metadata.clone(),
             })),
             RolloutItem::EventMsg(EventMsg::TurnComplete(TurnCompleteEvent {
                 root_turn_id: None,
@@ -3202,6 +3220,7 @@ mod tests {
                 }],
                         imagegen_request_id: None,
                         generation_id: None,
+                        image_metadata,
                     })),
                 ],
             }
@@ -4956,7 +4975,6 @@ mod tests {
                     misalignment: None,
                     message: "Selected model is at capacity. Please try a different model.".into(),
                     codex_error_info: Some(CodexErrorInfo::PolicyCapacityUnavailable),
-                    rejected_audio_file_ids: Vec::new(),
                 }),
                 completed_at: Some(20),
                 duration_ms: Some(10_000),
@@ -5368,7 +5386,6 @@ mod tests {
                 misalignment: None,
                 message: "rollback failed".into(),
                 codex_error_info: Some(CodexErrorInfo::ThreadRollbackFailed),
-                rejected_audio_file_ids: Vec::new(),
             }),
         ];
 
@@ -5416,7 +5433,6 @@ mod tests {
                 misalignment: None,
                 message: "request-level failure".into(),
                 codex_error_info: Some(CodexErrorInfo::BadRequest),
-                rejected_audio_file_ids: Vec::new(),
             }),
         ];
 
@@ -5475,7 +5491,6 @@ mod tests {
                 codex_error_info: Some(CodexErrorInfo::ResponseStreamDisconnected {
                     http_status_code: Some(502),
                 }),
-                rejected_audio_file_ids: Vec::new(),
             }),
             EventMsg::TurnComplete(TurnCompleteEvent {
                 root_turn_id: None,
@@ -5541,7 +5556,6 @@ mod tests {
                     misalignment: None,
                     message: "Selected model is at capacity. Please try a different model.".into(),
                     codex_error_info: Some(CodexErrorInfo::ServerOverloaded),
-                    rejected_audio_file_ids: Vec::new(),
                 }),
                 completed_at: Some(20),
                 duration_ms: Some(10_000),

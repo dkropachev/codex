@@ -1,3 +1,4 @@
+mod additional_context;
 mod agents_md;
 mod apps_instructions;
 mod collaboration_mode;
@@ -44,13 +45,13 @@ use std::collections::BTreeSet;
 use std::fmt;
 use std::sync::Arc;
 
+pub(crate) use additional_context::AdditionalContextState;
 pub(crate) use agents_md::AgentsMdState;
 pub(crate) use apps_instructions::AppsInstructionsState;
 pub(crate) use collaboration_mode::CollaborationModeState;
 pub(crate) use command_sessions::CommandSession;
 pub(crate) use command_sessions::CommandSessionStatus;
 pub(crate) use command_sessions::CommandSessionsState;
-pub(crate) use command_sessions::DisabledCommandSessionsState;
 pub(crate) use compact_permissions::CompactPermissionsState;
 pub(crate) use context_window_guidance::ContextWindowGuidanceState;
 pub(crate) use environment::EnvironmentsState;
@@ -70,6 +71,7 @@ pub(crate) use persistent_mode::PersistentModeState;
 pub(crate) use plugins_instructions::PluginsInstructionsState;
 pub(crate) use pull_request_context::PullRequestContextState;
 pub(crate) use realtime::RealtimeState;
+pub(crate) use tool_instructions::TOOL_NAMESPACE_INSTRUCTIONS_KIND;
 pub(crate) use tool_instructions::bound_world_state_instruction_items;
 pub(crate) use tools::ToolsState;
 pub(crate) use top_level_tools::IncrementalToolsUpdate;
@@ -136,6 +138,13 @@ impl WorldStateUpdate {
     pub(crate) fn standalone(mut self) -> Self {
         self.placement = Placement::Standalone;
         self
+    }
+
+    pub(crate) fn item(item: ResponseItem) -> Self {
+        Self {
+            placement: Placement::Standalone,
+            content: WorldStateUpdateContent::Item(Box::new(item)),
+        }
     }
 
     pub(crate) fn prefix_item(item: ResponseItem) -> Self {
@@ -652,6 +661,26 @@ impl WorldState {
     ) -> (WorldStateSnapshot, Vec<WorldStateUpdate>) {
         let (snapshot, mut updates) = self.render_full();
         self.resolve_host_roster(&mut updates).await;
+        (snapshot, updates)
+    }
+
+    /// Render a single input-driven section without dropping unrelated step state.
+    pub(crate) fn render_input_section<S: WorldStateSection>(
+        section: S,
+        previous: Option<&WorldStateSnapshot>,
+    ) -> (WorldStateSnapshot, Vec<WorldStateUpdate>) {
+        let mut state = Self::default();
+        state.add_section(section);
+        let (current, updates) = state.render_with(RenderScope::HistoryDiff, previous, |id, _| {
+            // Input sections restore their state from checkpoints.
+            let prior = previous
+                .and_then(|snapshot| snapshot.section(id))
+                .map_or(PreviousSectionState::Absent, PreviousSectionState::Known);
+            (prior, None)
+        });
+        let mut snapshot = previous.cloned().unwrap_or_default();
+        snapshot.remove_section(S::ID);
+        snapshot.sections.extend(current.sections);
         (snapshot, updates)
     }
 

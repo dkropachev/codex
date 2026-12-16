@@ -74,8 +74,6 @@ impl SessionTask for WorkflowCommandTask {
                     .send_event(
                         turn_context.as_ref(),
                         EventMsg::Error(ErrorEvent {
-                            rejected_audio_file_ids: Vec::new(),
-
                             misalignment: None,
                             message: format!("invalid workflow run configuration: {err:#}"),
                             codex_error_info: None,
@@ -103,8 +101,6 @@ impl SessionTask for WorkflowCommandTask {
                     .send_event(
                         turn_context.as_ref(),
                         EventMsg::Error(ErrorEvent {
-                            rejected_audio_file_ids: Vec::new(),
-
                             misalignment: None,
                             message,
                             codex_error_info: None,

@@ -1652,6 +1652,7 @@ async fn websocket_upgrade_overload_waits_until_cancelled() -> Result<()> {
         .mount(&server)
         .await;
     let test = test_codex()
+        .with_thread_extension(super::websocket_fallback::fallback_metrics())
         .with_config(|config| {
             config.model_catalog = Some(bundled_models_response().expect("bundled models"));
             config.model_provider.supports_websockets = true;

@@ -180,8 +180,13 @@ fn linux_preparation_validates_inputs_and_preserves_selected_profile() {
         assert_eq!(unavailable(outcome), expected);
     }
 
-    let materialized_permissions = PermissionProfile::workspace_write()
-        .materialize_project_roots_with_workspace_roots(std::slice::from_ref(&root));
+    let materialized_permissions = PermissionProfile::workspace_write_with(
+        &[],
+        NetworkSandboxPolicy::Restricted,
+        /*exclude_tmpdir_env_var*/ true,
+        /*exclude_slash_tmp*/ false,
+    )
+    .materialize_project_roots_with_workspace_roots(std::slice::from_ref(&root));
     let mut valid = request(
         &root,
         selected(SandboxType::LinuxSeccomp, materialized_permissions.clone()),

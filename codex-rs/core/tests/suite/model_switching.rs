@@ -210,7 +210,7 @@ async fn first_turn_model_change_appends_model_instructions_developer_message(
                     .model_messages
                     .as_mut()
                     .expect("model message template")
-                    .instructions_template = Some(instructions.clone());
+                    .instructions_template = Some(instructions.clone().into());
             }
         })
         .with_model("gpt-5.6-terra");
@@ -366,7 +366,7 @@ async fn model_change_appends_model_instructions_developer_message(
                     .model_messages
                     .as_mut()
                     .expect("model message template")
-                    .instructions_template = Some(instructions.clone());
+                    .instructions_template = Some(instructions.clone().into());
             }
         })
         .with_model("gpt-5.6-terra");
@@ -499,7 +499,7 @@ async fn model_change_respects_personality_opt_out_updates(
                 .expect("test model should have instruction metadata")
                 .instructions_template = Some(
                 "Catalog instructions.\n# Personality\nCatalog style.\n# Rules\nKeep the rules."
-                    .to_string(),
+                    .into(),
             );
         })
         .with_model("gpt-5.5")

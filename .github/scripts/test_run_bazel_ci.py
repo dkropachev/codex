@@ -63,6 +63,7 @@ class RunBazelCiTest(unittest.TestCase):
                                 "test",
                                 *options,
                                 "--test_env=INSTA_UPDATE=no",
+                                "--@rules_rust//rust/settings:extra_rustc_env=CODEX_BUNDLED_STATSIG_CLIENT_KEY=client-launch-fixture",
                                 *defaults,
                                 *([] if options else ["--local_test_jobs=2"]),
                                 "--",

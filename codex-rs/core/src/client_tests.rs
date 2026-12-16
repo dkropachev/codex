@@ -593,7 +593,7 @@ async fn responses_request_includes_internal_metadata_for_provider_grant_or_firs
     for id in ["first", "second"] {
         let call = ToolCall {
             tool_name: codex_tools::ToolName::plain("mcp__apps__read"),
-            call_id: id.to_string(),
+            call_id: id.into(),
             payload: ToolPayload::Function {
                 arguments: json!({"query": id}).to_string(),
             },
@@ -1606,7 +1606,7 @@ fn provider_rebuild_preserves_prompt_cache_override() -> anyhow::Result<()> {
         PromptCacheKey::Custom("shared-prompt-cache-key".to_string()),
         /*session_id_override*/ None,
         event_sender,
-        /*codex_responses_headers*/ None,
+        &codex_extension_api::ExtensionData::new("test-thread"),
         /*api_key_cyber_access_programs*/
         crate::cyber_access_program::ApiKeyCyberAccessPrograms::Disabled,
         /*required_cyber_access_programs*/ None,
@@ -2119,7 +2119,7 @@ async fn provider_rebuild_preserves_auth_recovery_event_sender() {
         PromptCacheKey::SessionDerived,
         /*session_id_override*/ None,
         event_sender,
-        /*codex_responses_headers*/ None,
+        &codex_extension_api::ExtensionData::new("test-thread"),
         /*api_key_cyber_access_programs*/
         crate::cyber_access_program::ApiKeyCyberAccessPrograms::Disabled,
         /*required_cyber_access_programs*/ None,
@@ -2566,7 +2566,6 @@ async fn realtime_call_preserves_captured_account_binding(change: RealtimeCreden
                 event_parser: codex_api::RealtimeEventParser::V1,
                 session_mode: codex_api::RealtimeSessionMode::Conversational,
                 output_modality: codex_protocol::protocol::RealtimeOutputModality::Audio,
-                voice: Some(codex_protocol::protocol::RealtimeVoice::Cove),
             },
             http::HeaderMap::new(),
             Some(api_provider),
@@ -2899,7 +2898,6 @@ async fn realtime_custom_call_keeps_selected_key_for_openai_sideband(mode: Runti
                 event_parser: codex_api::RealtimeEventParser::V1,
                 session_mode: codex_api::RealtimeSessionMode::Conversational,
                 output_modality: codex_protocol::protocol::RealtimeOutputModality::Audio,
-                voice: Some(codex_protocol::protocol::RealtimeVoice::Cove),
             },
             http::HeaderMap::new(),
             Some(call_provider),
@@ -3071,7 +3069,6 @@ async fn intercepted_output_reaches_trace_and_websocket_bookkeeping() -> anyhow:
 async fn inference_tools_changes_follow_full_specs_across_turns() {
     let client = test_model_client(SessionSource::Cli);
     let telemetry = test_session_telemetry();
-    let model_info = test_model_info();
     let alpha = ResponsesApiTool {
         name: "alpha".into(),
         description: "Original".into(),
@@ -3103,7 +3100,7 @@ async fn inference_tools_changes_follow_full_specs_across_turns() {
     .enumerate()
     {
         if index == 4 {
-            session.try_switch_fallback_transport(&telemetry, &model_info);
+            session.try_switch_fallback_transport(&telemetry, &CodexErr::Timeout);
             drop(session);
             session = client.new_session();
         }
