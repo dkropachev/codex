@@ -171,7 +171,7 @@ impl Session {
             let compacted_item = CompactedItem {
                 message: metadata.message,
                 replacement_history: Some(replacement_history),
-                guardian_history: state.history.guardian_history_checkpoint(),
+                guardian_history: guardian_checkpoint::guardian_history_checkpoint(&state),
                 retained_context: Some(state.history.retained_context().clone()),
                 mcp_resource_origins: self.services.mcp_runtime.resource_origin_checkpoint(),
                 window_number: Some(metadata.window_number),

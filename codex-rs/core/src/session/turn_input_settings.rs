@@ -116,6 +116,7 @@ impl PreparedTurnInputSettings {
         kind: TurnStartKind,
     ) -> CodexResult<Option<Arc<TurnContext>>> {
         let TurnStartOptions {
+            client_turn_id,
             inferred_workspace_kind,
             turn_trigger,
             final_output_json_schema,
@@ -148,6 +149,7 @@ impl PreparedTurnInputSettings {
         }
 
         let options = NewTurnContextOptions {
+            client_turn_id,
             final_output_json_schema,
             direct_only_tool_namespaces,
             prompt_cache_ttl,
@@ -175,6 +177,10 @@ impl PreparedTurnInputSettings {
         let Some((turn_context, settings_snapshot)) = turn_context else {
             return Ok(None);
         };
+        if kind == TurnStartKind::Recovery {
+            // Recovered prompts cannot renew the provenance of already persisted input.
+            super::super::InputOrigin::UNKNOWN.record(&turn_context);
+        }
         if let Some(client_info) = self.app_server_client_info {
             session
                 .services

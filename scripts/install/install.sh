@@ -999,6 +999,10 @@ maybe_launch_codex_now() {
     step "Launching Codex"
     if [ -t 0 ]; then
       "$BIN_PATH"
+    elif [ "$os" = "darwin" ]; then
+      # macOS can't poll /dev/tty for keyboard events. Open the controlling device directly.
+      launch_tty="$(ps -p "$$" -o tty= | awk '{print $1}')"
+      "$BIN_PATH" <"/dev/$launch_tty"
     else
       # A piped installer reads prompts from /dev/tty; Codex needs that input too.
       "$BIN_PATH" </dev/tty
