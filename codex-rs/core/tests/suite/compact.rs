@@ -1130,7 +1130,7 @@ async fn additional_context_survives_compaction(remote: bool) -> Result<()> {
         ],
     )
     .await;
-    let test = test_codex()
+    let mut builder = test_codex()
         .with_auth(CodexAuth::create_dummy_chatgpt_auth_for_testing())
         .with_config(move |config| {
             config.model_provider = provider;
@@ -1143,9 +1143,8 @@ async fn additional_context_survives_compaction(remote: bool) -> Result<()> {
                 .features
                 .enable(Feature::RetainClientDeveloperMessages)
                 .expect("retain client developer messages");
-        })
-        .build_with_auto_env(&server)
-        .await?;
+        });
+    let test = builder.build_with_auto_env(&server).await?;
 
     let untrusted = |value: &str| {
         AdditionalContextEntry::new(value.to_owned(), AdditionalContextKind::Untrusted)
@@ -1178,14 +1177,20 @@ async fn additional_context_survives_compaction(remote: bool) -> Result<()> {
     submit("first", context.clone()).await?;
     context.remove("removed");
     context.insert("page".to_owned(), untrusted("current selection"));
-    submit("second", context.clone()).await?;
+    submit("second", context).await?;
 
+    // Exercise rollout replay on the remote path and live compaction on the local path.
+    let test = if remote {
+        builder.restart_with_auto_env(&server, &test).await?
+    } else {
+        test
+    };
     test.codex.submit(Op::Compact).await?;
     wait_for_event(&test.codex, |event| {
         matches!(event, EventMsg::TurnComplete(_))
     })
     .await;
-    submit("follow-up", context).await?;
+    test.submit_text_turn("follow-up").await?;
 
     let requests = requests.requests();
     assert_eq!(requests.len(), 4);
@@ -1218,6 +1223,7 @@ async fn additional_context_survives_compaction(remote: bool) -> Result<()> {
     let [(app_item, app_span)] = app_spans.as_slice() else {
         panic!("expected one retained application context span");
     };
+    assert_eq!(app_item["content"].as_array().map(Vec::len), Some(1));
     assert_eq!(app_span["type"], "input_text");
     assert_eq!(app_span["text"], initial_app_message);
     assert!(serde_json::to_vec(app_item)?.len() <= 10_000);
@@ -1226,6 +1232,7 @@ async fn additional_context_survives_compaction(remote: bool) -> Result<()> {
         .iter()
         .position(|item| item["content"][0]["text"] == "second")
         .expect("preserved second prompt");
+    assert!(input[..second_prompt].contains(app_item));
     assert!(
         input[..second_prompt]
             .iter()

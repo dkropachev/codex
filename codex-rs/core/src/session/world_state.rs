@@ -59,12 +59,10 @@ impl Session {
         model_info: &ModelInfo,
         section: AdditionalContextState,
     ) {
-        let (updates, patch) = self
-            .state
-            .lock()
-            .await
-            .history
-            .render_input_world_state(section);
+        let (updates, patch) = WorldState::render_input_section(
+            section,
+            self.state.lock().await.history.world_state_baseline(),
+        );
         let items = crate::context_manager::updates::merge_world_state_updates(updates)
             .into_iter()
             .map(|item| {

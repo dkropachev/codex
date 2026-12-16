@@ -665,7 +665,7 @@ impl WorldState {
         (snapshot, updates)
     }
 
-    /// Render client context and persist only the section it updates.
+    /// Render client context and return its checkpoint update.
     pub(crate) fn render_input_section(
         section: AdditionalContextState,
         previous: Option<&WorldStateSnapshot>,

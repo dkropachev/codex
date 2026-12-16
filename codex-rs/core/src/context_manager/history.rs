@@ -20,7 +20,6 @@ use crate::context::BaseInstructionsFragment;
 use crate::context::ContextualUserFragment;
 use crate::context::ModelSwitchInstructions;
 use crate::context::is_guardian_context_message;
-use crate::context::world_state::AdditionalContextState;
 use crate::context::world_state::PersistentModeState;
 use crate::context::world_state::WorldState;
 use crate::context::world_state::WorldStateSnapshot;
@@ -641,13 +640,7 @@ impl ContextManager {
         self.reference_context_item.as_ref()
     }
 
-    pub(crate) fn render_input_world_state(
-        &self,
-        section: AdditionalContextState,
-    ) -> (Vec<WorldStateUpdate>, Option<WorldStateItem>) {
-        WorldState::render_input_section(section, self.world_state_baseline.as_ref())
-    }
-
+    /// Apply the checkpoint after recording the client items it describes.
     pub(crate) fn apply_input_world_state(&mut self, item: &WorldStateItem) {
         if item.full {
             self.set_world_state_baseline(WorldStateSnapshot::from(&item.state));
