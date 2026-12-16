@@ -27,22 +27,30 @@ pub fn serialized_json_bytes<T: Serialize + ?Sized>(value: &T) -> serde_json::Re
 }
 
 /// Truncate a string to its encoded JSON content budget, excluding the enclosing quotes.
-/// Keep both ends around the marker when it fits, or keep a prefix when it does not.
+/// Keep both ends if the marker and both endpoint characters fit.
+/// Keep a prefix when the marker is empty or does not fit.
 pub fn truncate_json_string<'a>(text: &'a str, budget: usize, marker: &str) -> Cow<'a, str> {
-    if text.len() <= budget && text.chars().map(json_char_bytes).sum::<usize>() <= budget {
+    let remaining_after = |value: &str| {
+        value.chars().try_fold(budget, |remaining, ch| {
+            remaining.checked_sub(json_char_bytes(ch))
+        })
+    };
+    if text.len() <= budget && remaining_after(text).is_some() {
         return Cow::Borrowed(text);
     }
 
-    let marker_bytes = marker.chars().map(json_char_bytes).sum::<usize>();
-    let (mut remaining, marker) = match budget.checked_sub(marker_bytes) {
-        Some(remaining) => (remaining, marker),
-        None => (budget, ""),
-    };
-    let mut prefix_budget = if marker.is_empty() {
-        remaining
-    } else {
-        remaining / 2
-    };
+    let (mut remaining, marker) =
+        remaining_after(marker).map_or((budget, ""), |remaining| (remaining, marker));
+    let mut prefix_budget = remaining;
+    if !marker.is_empty() {
+        prefix_budget /= 2;
+        let mut costs = text.chars().map(json_char_bytes);
+        if let (Some(first), Some(last)) = (costs.next(), costs.next_back())
+            && first + last <= remaining
+        {
+            prefix_budget = prefix_budget.clamp(first, remaining - last);
+        }
+    }
     let mut prefix_end = 0;
     for (offset, ch) in text.char_indices() {
         let cost = json_char_bytes(ch);
@@ -194,6 +202,11 @@ mod tests {
             assert!(serialized_json_bytes(fitted.as_ref()).expect("serialize fit") <= budget + 2);
         }
         assert_eq!(truncate_json_string("head\tZ", 6, "…"), "h…Z");
+        assert_eq!(truncate_json_string("\u{0001}abcdZ", 10, "…"), "\u{0001}…Z");
+        assert_eq!(
+            truncate_json_string("abcefg\u{0001}", 10, "…"),
+            "a…\u{0001}"
+        );
     }
 
     #[test]
