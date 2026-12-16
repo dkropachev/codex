@@ -916,6 +916,10 @@ async fn additional_context_values_are_truncated_before_model_input(
     let escaped_source_key = format!("{}\t", "\u{0001}".repeat(511));
     let escaped_source_start = format!("<{escaped_source_key}>");
     let escaped_source_end = format!("</{escaped_source_key}>");
+    let escaped_value = format!(
+        "{}Z",
+        "\u{0001}".repeat(if tool_outputs { 21 } else { 128 })
+    );
     let untruncated_browser_fragment =
         format!("<external_browser_info>{long_browser_value}</external_browser_info>");
     let untruncated_automation_fragment =
@@ -951,10 +955,7 @@ async fn additional_context_values_are_truncated_before_model_input(
                 ),
                 (
                     escaped_source_key,
-                    AdditionalContextEntry::new(
-                        format!("{}Z", "\u{0001}".repeat(128)),
-                        AdditionalContextKind::Application,
-                    ),
+                    AdditionalContextEntry::new(escaped_value, AdditionalContextKind::Application),
                 ),
             ])),
         )
