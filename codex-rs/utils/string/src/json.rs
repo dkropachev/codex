@@ -201,10 +201,13 @@ mod tests {
             let fitted = truncate_json_string(&sample, budget, "…");
             assert!(serialized_json_bytes(fitted.as_ref()).expect("serialize fit") <= budget + 2);
         }
-        assert_eq!(truncate_json_string("head\tZ", 6, "…"), "h…Z");
-        assert_eq!(truncate_json_string("\u{0001}abcdZ", 10, "…"), "\u{0001}…Z");
+        assert_eq!(truncate_json_string("head\tZ", /*budget*/ 6, "…"), "h…Z");
         assert_eq!(
-            truncate_json_string("abcefg\u{0001}", 10, "…"),
+            truncate_json_string("\u{0001}abcdZ", /*budget*/ 10, "…"),
+            "\u{0001}…Z"
+        );
+        assert_eq!(
+            truncate_json_string("abcefg\u{0001}", /*budget*/ 10, "…"),
             "a…\u{0001}"
         );
     }

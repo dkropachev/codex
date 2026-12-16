@@ -7,6 +7,22 @@ use serde_json::Value;
 use serde_json::json;
 
 #[test]
+fn shortened_label_keeps_value_when_original_label_leaves_room_only_for_marker() {
+    let key = "\u{0001}".repeat(511);
+    let entry = AdditionalContextEntry::new("\u{0002}".repeat(5), AdditionalContextKind::Untrusted);
+    let (value, item) = render_bounded_entry(&key, &entry, /*tool_outputs*/ false);
+
+    assert_eq!(value, Cow::Borrowed(entry.value.as_str()));
+    let label = format!("context_{:x}", Sha1::digest(key.as_bytes()));
+    let expected = ContextualUserFragment::into(AdditionalContextMessage {
+        kind: AdditionalContextKind::Untrusted,
+        key: &label,
+        value: &entry.value,
+    });
+    assert_eq!(item, expected);
+}
+
+#[test]
 fn input_patch_preserves_other_sections_and_restores_a_shortened_item() {
     let entry = AdditionalContextEntry::new(
         "original context".into(),

@@ -267,10 +267,11 @@ fn render_bounded_entry<'a>(
         let envelope_bytes = serialized_json_bytes(&render(label, "")).expect("empty context item");
         let budget = MAX_UNSTAMPED_ITEM_BYTES.checked_sub(envelope_bytes)?;
         let value = truncate_json_string(&entry.value, budget, marker);
-        (budget >= marker.len() || matches!(value, Cow::Borrowed(_))).then_some(value)
+        (matches!(value, Cow::Borrowed(_)) || (budget >= marker.len() && value != marker))
+            .then_some(value)
     };
     let value = fit(&label).unwrap_or_else(|| {
-        // Shorten the label when a truncated value would have no room for its marker.
+        // Shorten the label when the marker and some of the value cannot fit together.
         label = hashed_label();
         fit(&label).expect("bounded context envelope")
     });
