@@ -1030,7 +1030,7 @@ retrieval_instructions = "{RETRIEVAL}"
             }
             if matches!(kind, ChildKind::LegacyWithSmallReviewerOutput) {
                 // Keep the original below the routing cap and above the reviewer output budget.
-                model.truncation_policy = TruncationPolicyConfig::bytes(16_000);
+                model.truncation_policy = TruncationPolicyConfig::bytes(30_000);
             }
         })
         .with_config(move |config| {
