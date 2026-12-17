@@ -544,6 +544,28 @@ fn inbox_trims_only_the_largest_serialized_text_in_tool_calls_and_results() -> a
     Ok(())
 }
 
+#[test]
+fn truncated_inbox_post_uses_a_conservative_byte_budget() -> anyhow::Result<()> {
+    use codex_protocol::protocol::MAX_MODEL_CONTEXT_OUTPUT_PAYLOAD_TOKENS;
+    use codex_protocol::protocol::TruncationPolicy;
+    use serde_json::Value;
+    use serde_json::json;
+
+    let message_id = uuid::Uuid::new_v4();
+    let text = "é\"".repeat(11_000);
+    let post = json!({"id":{"ordinal":1}, "original":text}).to_string();
+    let posts = std::iter::once((1, message_id, post.as_str()));
+    let (item, count) = crate::delivery::evidence_batch(posts, TruncationPolicy::Bytes(64 * 1024))?;
+    assert_eq!(count, 1);
+    let wire = serde_json::to_value(item)?;
+    let output = wire["output"].as_str().context("review notification")?;
+    assert!(output.len() <= MAX_MODEL_CONTEXT_OUTPUT_PAYLOAD_TOKENS);
+    let batch: Value = serde_json::from_str(output)?;
+    assert_eq!(batch["sources"][0]["truncated"], true);
+    assert_eq!(batch["sources"][0]["message_id"], json!(message_id));
+    Ok(())
+}
+
 #[test_case::test_case(None; "capture_failure_and_reenrollment")]
 #[test_case::test_case(Some((20, 1)); "two_copies_exceed_the_limit")]
 #[test_case::test_case(Some((36, 0)); "one_copy_exceeds_the_limit_without_sampling")]

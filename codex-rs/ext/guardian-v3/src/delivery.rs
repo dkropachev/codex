@@ -8,6 +8,7 @@ use crate::sampling::context_input_policy;
 use anyhow::Context;
 use anyhow::ensure;
 use codex_protocol::models::ResponseItem;
+use codex_protocol::protocol::MAX_MODEL_CONTEXT_OUTPUT_PAYLOAD_TOKENS;
 use codex_protocol::protocol::TruncationPolicy;
 use codex_utils_string::serialized_json_bytes;
 use codex_utils_string::truncate_middle_with_marker;
@@ -73,6 +74,13 @@ fn truncated_notification(
     message_id: Uuid,
     policy: TruncationPolicy,
 ) -> anyhow::Result<ResponseItem> {
+    // Estimate conservatively at one token per UTF-8 byte. The excerpt can retain
+    // arbitrary text, so the usual four-byte estimate cannot bound this output.
+    let policy = TruncationPolicy::Bytes(
+        policy
+            .byte_budget()
+            .min(MAX_MODEL_CONTEXT_OUTPUT_PAYLOAD_TOKENS),
+    );
     let mut notification = json!({"sources": [{
         "id": source.id, "message_id": message_id, "message": "", "truncated": true,
     }]});

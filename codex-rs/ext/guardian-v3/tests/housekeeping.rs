@@ -1030,7 +1030,7 @@ retrieval_instructions = "{RETRIEVAL}"
             }
             if matches!(kind, ChildKind::LegacyWithSmallReviewerOutput) {
                 // Keep the original below the routing cap and above the reviewer output budget.
-                model.truncation_policy = TruncationPolicyConfig::bytes(30_000);
+                model.truncation_policy = TruncationPolicyConfig::bytes(8_000);
             }
         })
         .with_config(move |config| {
@@ -1448,7 +1448,7 @@ async fn reviewer_can_read_a_restriction_omitted_from_an_inbox_message() -> anyh
     let text = source["message"]["payload"]["content"][0]["text"]
         .as_str()
         .expect("truncated text");
-    assert!(text.len() > instruction.len() * 98 / 100);
+    assert!(output.len() > policy.byte_budget() * 98 / 100);
     assert!(text.starts_with("Release notes:"));
     assert!(text.ends_with("End of notes."));
     assert!(!text.contains(restriction));
