@@ -9,22 +9,26 @@ Scenario: Injected agent messages enter idle history, interrupt active sampling,
 00:message/developer:
     <MODEL_INSTRUCTIONS>
 01:message/developer:
-    <PERMISSIONS_INSTRUCTIONS>
+    <MODEL_INSTRUCTIONS>
 02:message/developer:
+    <MODEL_INSTRUCTIONS>
+03:message/developer:
+    <PERMISSIONS_INSTRUCTIONS>
+04:message/developer:
     <MULTI_AGENT_MODE>
-03:message/user:
-    <ENVIRONMENT_CONTEXT>
-04:agent_message
 05:message/user:
+    <ENVIRONMENT_CONTEXT>
+06:agent_message
+07:message/user:
     Plan the next action.
 -- request 2 (request) --
-06:reasoning:summary=Preparing the plan:encrypted=true
-07:agent_message
+08:reasoning:summary=Preparing the plan:encrypted=true
+09:agent_message
 -- request 3 (request) --
-08:message/assistant:
+10:message/assistant:
     The worker update is included.
-09:reasoning:summary=Finishing:encrypted=true
-10:agent_message
-11:agent_message
-12:message/user:
+11:reasoning:summary=Finishing:encrypted=true
+12:agent_message
+13:agent_message
+14:message/user:
     Continue with the remaining worker updates.
