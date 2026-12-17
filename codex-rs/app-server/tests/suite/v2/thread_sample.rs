@@ -611,8 +611,27 @@ async fn sample_in_progress_turn_uses_captured_history(
     commentary_done["item"]["phase"] = json!("commentary");
     let mut earlier_commentary = responses::ev_message_item_added("earlier-commentary", "");
     earlier_commentary["item"]["phase"] = json!("commentary");
+    let mut commentary_without_added_id = responses::ev_message_item_added("missing-added-id", "");
+    commentary_without_added_id["item"]["phase"] = json!("commentary");
+    commentary_without_added_id["item"]
+        .as_object_mut()
+        .unwrap()
+        .remove("id");
+    let mut commentary_with_added_id = responses::ev_message_item_added("missing-done-id", "");
+    commentary_with_added_id["item"]["phase"] = json!("commentary");
+    let mut commentary_without_done_id =
+        responses::ev_assistant_message("missing-done-id", "Almost there");
+    commentary_without_done_id["item"]
+        .as_object_mut()
+        .unwrap()
+        .remove("id");
+    let mut commentary_with_empty_id = responses::ev_message_item_added("empty-done-id", "");
+    commentary_with_empty_id["item"]["phase"] = json!("commentary");
+    let commentary_done_with_empty_id = responses::ev_assistant_message("", "One final check");
     let mut prediction = responses::ev_message_item_added("prediction", "Con");
-    prediction["item"]["phase"] = json!("partial_answer");
+    prediction["item"]["phase"] = json!("final_answer");
+    let mut partial_answer = responses::ev_message_item_added("suffix", "!");
+    partial_answer["item"]["phase"] = json!("partial_answer");
     streams.extend([
         vec![StreamingSseChunk {
             gate: None,
@@ -630,8 +649,19 @@ async fn sample_in_progress_turn_uses_captured_history(
                     commentary_done,
                     earlier_commentary,
                     responses::ev_output_text_delta("Still checking"),
+                    responses::ev_reasoning_item_added("reasoning", &["Summary"]),
+                    responses::ev_reasoning_summary_text_delta("More reasoning"),
+                    responses::ev_reasoning_item("reasoning", &["Summary"], &[]),
                     responses::ev_assistant_message("earlier-commentary", "Still checking"),
-                    responses::ev_reasoning_summary_text_delta("Summary"),
+                    commentary_without_added_id,
+                    responses::ev_output_text_delta("One more check"),
+                    responses::ev_assistant_message("missing-added-id", "One more check"),
+                    commentary_with_added_id,
+                    responses::ev_output_text_delta("Almost there"),
+                    commentary_without_done_id,
+                    commentary_with_empty_id,
+                    responses::ev_output_text_delta("One final check"),
+                    commentary_done_with_empty_id,
                     prediction,
                     responses::ev_output_text_delta("tinu"),
                 ]),
@@ -639,9 +669,13 @@ async fn sample_in_progress_turn_uses_captured_history(
             StreamingSseChunk {
                 gate: Some(sample_gate),
                 body: responses::sse(vec![
+                    responses::ev_reasoning_item_added("continuation-reasoning", &[]),
+                    responses::ev_reasoning_item("continuation-reasoning", &[], &[]),
                     responses::ev_output_text_delta("e"),
                     responses::ev_assistant_message("prediction", "Continue"),
-                    responses::ev_assistant_message("suffix", "!"),
+                    partial_answer,
+                    responses::ev_output_text_delta("?"),
+                    responses::ev_assistant_message("suffix", "!?"),
                     responses::ev_completed("sample"),
                 ]),
             },
@@ -776,7 +810,7 @@ async fn sample_in_progress_turn_uses_captured_history(
     release_sample.send(()).expect("sample stream waiting");
     let response: ThreadSampleResponse = timeout(WAIT, client.read_response(sample_id)).await??;
     assert_eq!(response.source_turn_id, started.turn.id);
-    assert_eq!(response.text.as_deref(), Some("Continue!"));
+    assert_eq!(response.text.as_deref(), Some("Continue!?"));
     assert_eq!(
         client
             .pending_notification_methods()
@@ -786,7 +820,7 @@ async fn sample_in_progress_turn_uses_captured_history(
         2
     );
     assert_sample_delta(&mut client, sample_id, "e").await?;
-    assert_sample_delta(&mut client, sample_id, "!").await?;
+    assert_sample_delta(&mut client, sample_id, "!?").await?;
     Ok(())
 }
 

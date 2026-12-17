@@ -332,8 +332,9 @@ Direct client input to V2 workers remains restricted.
 `thread/sample` requires the `experimentalApi` opt-in. Set `stream: true` to
 receive `thread/sample/textDelta` notifications on the requesting connection.
 Each notification contains the original JSON-RPC `requestId` and a text
-`delta`. Commentary and reasoning are excluded. In-process clients using
-streaming should consume notifications while awaiting the RPC response.
+`delta`. Commentary and reasoning are excluded. Partial answers are sent when
+the corresponding message completes. In-process clients using streaming should
+consume notifications while awaiting the RPC response.
 
 The final RPC response still contains the complete sample and token usage.
 Treat deltas as provisional and discard them if the request fails or the final

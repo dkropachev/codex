@@ -457,32 +457,27 @@ async fn collect_response(
     let mut text = String::new();
     let mut text_only = true;
     let mut streamed_item = None::<String>;
-    let mut added_message_phase = None;
+    let mut added_commentary = None;
     let mut streamed_bytes = 0usize;
     while let Some(event) = upstream.next().await {
         let mut event = event.map_err(|error| internal_error(format!("sample failed: {error}")))?;
         let prefix = match &mut event {
-            ResponseEvent::OutputItemAdded(item) => {
+            ResponseEvent::OutputItemAdded(ResponseItem::Message { id, phase, .. }) => {
                 streamed_item = None;
-                added_message_phase = match item {
-                    ResponseItem::Message {
-                        id,
-                        phase: Some(phase),
-                        ..
-                    } => Some((id.clone(), phase.clone())),
-                    _ => None,
-                };
+                added_commentary = (*phase == Some(MessagePhase::Commentary)).then(|| id.clone());
                 None
             }
-            ResponseEvent::OutputItemDone(item) => {
-                let added = added_message_phase.take();
-                // Some providers include a phase on only one of the two events.
-                if let ResponseItem::Message { id, phase, .. } = item
-                    && phase.is_none()
-                    && let Some((added_id, added_phase)) = added
-                    && added_id == *id
+            ResponseEvent::OutputItemDone(ResponseItem::Message { id, phase, .. }) => {
+                let added = added_commentary.take();
+                // Reasoning events can arrive during an active message. Apply its
+                // commentary phase to the completion when the known IDs agree.
+                if phase.is_none()
+                    && let Some(added_id) = added
+                    && (added_id.as_deref().is_none_or(str::is_empty)
+                        || id.as_deref().is_none_or(str::is_empty)
+                        || added_id == *id)
                 {
-                    *phase = Some(added_phase);
+                    *phase = Some(MessagePhase::Commentary);
                 }
                 streamed_item.take()
             }
@@ -498,10 +493,7 @@ async fn collect_response(
             }) if deltas.is_some()
                 && text_only
                 && role == "assistant"
-                && matches!(
-                    phase,
-                    Some(MessagePhase::PartialAnswer | MessagePhase::FinalAnswer)
-                ) =>
+                && phase == Some(MessagePhase::FinalAnswer) =>
             {
                 streamed_item = Some(String::new());
                 delta = content
@@ -512,7 +504,9 @@ async fn collect_response(
                     })
                     .collect();
             }
-            ResponseEvent::OutputTextDelta(part) if streamed_item.is_some() => delta = part,
+            ResponseEvent::OutputTextDelta(part) if text_only && streamed_item.is_some() => {
+                delta = part;
+            }
             ResponseEvent::OutputItemDone(ResponseItem::Message {
                 phase: Some(MessagePhase::Commentary),
                 ..
