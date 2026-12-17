@@ -606,10 +606,11 @@ async fn sample_in_progress_turn_uses_captured_history(
         }]);
     }
     let child_request_index = streams.len() + 1;
-    let mut commentary = responses::ev_message_item_added("commentary", "");
-    commentary["item"]["phase"] = json!("commentary");
+    let commentary = responses::ev_message_item_added("commentary", "");
     let mut commentary_done = responses::ev_assistant_message("commentary", "Progress");
     commentary_done["item"]["phase"] = json!("commentary");
+    let mut prediction = responses::ev_message_item_added("prediction", "Con");
+    prediction["item"]["phase"] = json!("final_answer");
     streams.extend([
         vec![StreamingSseChunk {
             gate: None,
@@ -626,7 +627,7 @@ async fn sample_in_progress_turn_uses_captured_history(
                     responses::ev_output_text_delta("Progress"),
                     commentary_done,
                     responses::ev_reasoning_summary_text_delta("Summary"),
-                    responses::ev_message_item_added("prediction", "Con"),
+                    prediction,
                     responses::ev_output_text_delta("tinu"),
                 ]),
             },

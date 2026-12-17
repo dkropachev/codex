@@ -478,7 +478,7 @@ async fn collect_response(
             }) if deltas.is_some()
                 && text_only
                 && role == "assistant"
-                && phase != Some(MessagePhase::Commentary) =>
+                && phase == Some(MessagePhase::FinalAnswer) =>
             {
                 streamed_item = Some(String::new());
                 delta = content
