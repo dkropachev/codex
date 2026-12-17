@@ -781,32 +781,6 @@ pub(crate) struct ComposerDraftSnapshot {
 }
 
 impl ChatComposer {
-    pub fn new(
-        has_input_focus: bool,
-        app_event_tx: AppEventSender,
-        enhanced_keys_supported: bool,
-        placeholder_text: String,
-        disable_paste_burst: bool,
-    ) -> Self {
-        Self::new_with_config(
-            has_input_focus,
-            app_event_tx,
-            enhanced_keys_supported,
-            placeholder_text,
-            disable_paste_burst,
-            ChatComposerConfig::default(),
-        )
-    }
-
-    fn slash_input(&self) -> SlashInput<'_> {
-        SlashInput::new(
-            self.slash_commands_enabled(),
-            self.draft.is_bash_mode,
-            self.builtin_command_flags(),
-            &self.service_tier_commands,
-        )
-    }
-
     /// Construct a composer with explicit feature gating.
     ///
     /// This enables reuse in contexts like request-user-input where we want

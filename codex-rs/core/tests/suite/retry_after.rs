@@ -1858,13 +1858,14 @@ async fn websocket_rate_limit_without_retry_after_is_terminal() -> Result<()> {
 }
 
 /// A long first overload or rate-limit wait must be visible and interruptible.
-#[test_case::test_case(503, "server_is_overloaded", CodexErrorInfo::ServerOverloaded; "overload")]
-#[test_case::test_case(429, "rate_limit_exceeded", CodexErrorInfo::ResponseStreamDisconnected { http_status_code: Some(429) }; "rate_limit")]
+#[test_case::test_case(503, "server_is_overloaded", CodexErrorInfo::ServerOverloaded, "Model at capacity. Retrying in 300s..."; "overload")]
+#[test_case::test_case(429, "rate_limit_exceeded", CodexErrorInfo::ResponseStreamDisconnected { http_status_code: Some(429) }, "Reconnecting... 1/5"; "rate_limit")]
 #[tokio::test]
 async fn websocket_reports_first_long_retry(
     status: u16,
     code: &str,
     expected: CodexErrorInfo,
+    expected_message: &str,
 ) -> Result<()> {
     skip_if_no_network!(Ok(()));
 
@@ -1894,7 +1895,7 @@ async fn websocket_reports_first_long_retry(
     else {
         unreachable!()
     };
-    assert_eq!(error.message, "Reconnecting... 1/5");
+    assert_eq!(error.message, expected_message);
     assert_eq!(error.codex_error_info, Some(expected));
 
     test.codex.submit(Op::Interrupt).await?;
@@ -1903,10 +1904,7 @@ async fn websocket_reports_first_long_retry(
     Ok(())
 }
 
-/// When an overload stops giving advice, it is terminal even if the retry limit
-/// has been reached. The transport must not switch after that terminal error.
-#[test_case::test_case("policy_capacity_unavailable", "server_is_overloaded", CodexErrorInfo::ServerOverloaded; "prior_policy_failure_stays_on_its_attempt")]
-#[test_case::test_case("server_is_overloaded", "policy_capacity_unavailable", CodexErrorInfo::PolicyCapacityUnavailable; "terminal_policy_failure_is_preserved")]
+/// A streamed websocket overload recovers despite a zero retry budget and nested retry advice.
 #[tokio::test(flavor = "current_thread")]
 async fn websocket_overload_with_nested_retry_after_retries_until_recovery() -> Result<()> {
     skip_if_no_network!(Ok(()));
@@ -1990,18 +1988,20 @@ async fn websocket_overload_with_nested_retry_after_retries_until_recovery() -> 
 }
 
 /// Policy-restricted capacity retries only when advised and preserves its terminal error.
-#[test_case::test_case(Some("1"); "with_retry_advice")]
-#[test_case::test_case(None; "without_retry_advice")]
+#[test_case::test_case("policy_capacity_unavailable", Some("1"); "with_retry_advice")]
+#[test_case::test_case("policy_capacity_unavailable", None; "without_retry_advice")]
+#[test_case::test_case("server_is_overloaded", Some("1"); "after_overload")]
 #[tokio::test(flavor = "current_thread")]
 async fn websocket_policy_capacity_preserves_terminal_error(
+    first_error_code: &str,
     retry_after: Option<&str>,
 ) -> Result<()> {
     skip_if_no_network!(Ok(()));
 
     let mut telemetry = RetryTelemetryCapture::install();
     let mut error = json!({
-        "code": "policy_capacity_unavailable",
-        "message": "This model is disabled.",
+        "code": first_error_code,
+        "message": "Selected model is unavailable.",
     });
     if let Some(retry_after) = retry_after {
         error["headers"] = json!({"Retry-After": retry_after});
@@ -2038,7 +2038,11 @@ async fn websocket_policy_capacity_preserves_terminal_error(
     if retry_after.is_some() {
         let retry = telemetry.next_retry().await;
         assert_eq!(retry.attempt, 1);
-        assert!(retry.delay <= Duration::from_secs(1));
+        if first_error_code == "server_is_overloaded" {
+            assert_eq!(retry.delay, Duration::from_secs(10));
+        } else {
+            assert!(retry.delay <= Duration::from_secs(1));
+        }
         assert!(wait_for_retry(&mut telemetry, &retry).await >= Duration::from_secs(1));
     }
     let mut stream_error_events = 0;
@@ -2073,7 +2077,13 @@ async fn websocket_policy_capacity_preserves_terminal_error(
         }
     }
     assert_eq!(error_events, 1);
-    assert_eq!(stream_error_events, usize::from(retry_after.is_some()));
+    assert_eq!(
+        stream_error_events,
+        usize::from(
+            retry_after.is_some()
+                && (first_error_code == "server_is_overloaded" || cfg!(debug_assertions))
+        )
+    );
     assert_eq!(
         server.connections().iter().map(Vec::len).sum::<usize>(),
         2 + usize::from(retry_after.is_some())

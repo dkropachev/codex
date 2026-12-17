@@ -1692,10 +1692,6 @@ async fn installed_tools_with_start(
         .collect()
 }
 
-fn tool_names(tools: &[Arc<dyn ToolExecutor>]) -> Vec<String> {
-    tools.iter().map(|tool| tool.tool_name().name).collect()
-}
-
 struct GoalExtensionHarness {
     registry: Arc<codex_extension_api::ExtensionRegistry<()>>,
     session_store: ExtensionData,

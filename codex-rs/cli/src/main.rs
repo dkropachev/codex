@@ -3080,8 +3080,8 @@ enabled = true
         let cli = MultitoolCli::try_parse_from(args).expect("parse");
         let MultitoolCli {
             psp: _,
-            mut interactive,
-            config_overrides: mut root_overrides,
+            interactive,
+            config_overrides: root_overrides,
             subcommand,
             feature_toggles: _,
             remote: _,

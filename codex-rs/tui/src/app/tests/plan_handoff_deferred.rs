@@ -402,7 +402,7 @@ async fn deferred_plan_survives_thread_navigation_and_replay() -> Result<()> {
         "/handoff --defer",
     )
     .await?;
-    app.thread_event_channels[&source_thread_id]
+    app.threads.thread_event_channels[&source_thread_id]
         .store
         .lock()
         .await
@@ -416,7 +416,7 @@ async fn deferred_plan_survives_thread_navigation_and_replay() -> Result<()> {
         )]);
     let other = app_server.start_thread(&app.config).await?;
     let other_thread_id = other.session.thread_id;
-    app.thread_event_channels.insert(
+    app.threads.thread_event_channels.insert(
         other_thread_id,
         ThreadEventChannel::new_with_session(
             THREAD_EVENT_CHANNEL_CAPACITY,
@@ -424,7 +424,7 @@ async fn deferred_plan_survives_thread_navigation_and_replay() -> Result<()> {
             other.turns,
         ),
     );
-    app.agent_navigation.upsert(
+    app.threads.agent_navigation.upsert(
         other_thread_id,
         /*agent_nickname*/ None,
         /*agent_role*/ None,

@@ -1540,6 +1540,7 @@ mod tests {
             ])
             .collect::<Vec<_>>();
         let selected = truncate_retained_messages_for_remote_compaction(
+            &ActiveInputContext::default(),
             items,
             RETAINED_MESSAGE_TOKEN_BUDGET,
             &FileAudioDurations::default(),

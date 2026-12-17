@@ -304,11 +304,8 @@ impl App {
             return ThreadSettingsUpdateOutcome::Skipped;
         }
         match app_server.thread_settings_update(params).await {
-            Ok(settings_updated) => {
-                if settings_updated
-                    && changes_permissions
-                    && let Some(thread_id) = thread_id
-                {
+            Ok(true) => {
+                if changes_permissions && let Some(thread_id) = thread_id {
                     self.threads
                         .overview
                         .requested_permission_profiles

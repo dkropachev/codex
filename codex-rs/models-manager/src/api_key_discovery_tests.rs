@@ -41,7 +41,8 @@ async fn disabled_discovery_records_bypass_for_cold_and_initialized_catalogs() {
         "dynamic", "Dynamic", /*priority*/ 0,
     )]]);
     let auth = AuthManager::from_auth_for_testing(CodexAuth::from_api_key("test-key"));
-    let manager = OpenAiModelsManager::new_without_cache(endpoint.clone(), Some(auth));
+    let manager =
+        OpenAiModelsManager::new_without_cache(endpoint.clone(), Some(auth), Default::default());
     let http = DEFAULT_HTTP_CLIENT_FACTORY;
     let bundled = load_remote_models_from_file().unwrap();
 

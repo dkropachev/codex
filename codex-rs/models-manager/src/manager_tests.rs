@@ -658,8 +658,11 @@ async fn etag_hint_counts_one_outcome_per_comparison() -> Result<(), Box<dyn std
         responses: Mutex::new(vec![Ok(vec![]), Err(CodexErr::RequestTimeout)].into()),
         ..TestModelsEndpoint::default()
     });
-    let manager =
-        OpenAiModelsManager::new_without_cache(endpoint.clone(), /*auth_manager*/ None);
+    let manager = OpenAiModelsManager::new_without_cache(
+        endpoint.clone(),
+        /*auth_manager*/ None,
+        Default::default(),
+    );
 
     // The first hint has no cached ETag. The fetch supplies the baseline for subsequent hints.
     manager
@@ -677,8 +680,11 @@ async fn etag_hint_counts_one_outcome_per_comparison() -> Result<(), Box<dyn std
     // The comparison counts even when auth prevents a fetch. An equal ETag from another
     // identity is not comparable.
     let disabled = TestModelsEndpoint::without_refresh(vec![]);
-    let manager =
-        OpenAiModelsManager::new_without_cache(disabled.clone(), /*auth_manager*/ None);
+    let manager = OpenAiModelsManager::new_without_cache(
+        disabled.clone(),
+        /*auth_manager*/ None,
+        Default::default(),
+    );
     manager.remote_models.write().await.entry.etag = Some("old".into());
     manager
         .refresh_if_new_etag("new".into(), DEFAULT_HTTP_CLIENT_FACTORY)
@@ -2109,7 +2115,11 @@ async fn unavailable_gateway_catalog_records_error_with_bundled_fallback() {
         responses: Mutex::new([Err(CodexErr::RequestTimeout)].into()),
         ..TestModelsEndpoint::default()
     });
-    let manager = OpenAiModelsManager::new_without_cache(endpoint, /*auth_manager*/ None);
+    let manager = OpenAiModelsManager::new_without_cache(
+        endpoint,
+        /*auth_manager*/ None,
+        Default::default(),
+    );
     let outcomes = crate::lookup::observe(async {
         let catalog = manager
             .raw_model_catalog(

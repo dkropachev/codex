@@ -48,6 +48,7 @@ use codex_protocol::ThreadId;
 use codex_protocol::approvals::GuardianAssessmentStatus;
 use codex_protocol::config_types::ApprovalsReviewer;
 use codex_protocol::models::ResponseItem;
+use codex_protocol::openai_models::TruncationPolicyConfig;
 use codex_protocol::protocol::AskForApproval;
 use codex_protocol::protocol::EventMsg;
 use codex_protocol::protocol::SessionSource;
@@ -980,6 +981,7 @@ const TO_RELEASE: &str = r#"{"routes":[["release"]],"descriptions":[]}"#;
 
 enum ChildKind {
     Legacy,
+    LegacyWithSmallReviewerOutput,
     Named,
 }
 
@@ -1020,9 +1022,15 @@ retrieval_instructions = "{RETRIEVAL}"
         })
         .with_history_mode(ThreadHistoryMode::Paginated)
         .with_model_info_override("gpt-5.6-luna", move |model| {
-            if named {
+            if named || matches!(kind, ChildKind::LegacyWithSmallReviewerOutput) {
                 model.auto_review_model_override = Some(model.slug.clone());
+            }
+            if named {
                 model.tool_mode = Some(codex_protocol::openai_models::ToolMode::Direct);
+            }
+            if matches!(kind, ChildKind::LegacyWithSmallReviewerOutput) {
+                // Keep the original below the routing cap and above the reviewer output budget.
+                model.truncation_policy = TruncationPolicyConfig::bytes(16_000);
             }
         })
         .with_config(move |config| {
@@ -1400,7 +1408,11 @@ text(await tools.guardian_board__subscribe({ channel_name: "release" }));"#,
 #[tokio::test]
 async fn reviewer_can_read_a_restriction_omitted_from_an_inbox_message() -> anyhow::Result<()> {
     core_test_support::skip_if_no_network!(Ok(()));
-    let fixture = reviewer_fixture(ChildKind::Legacy, /*prewarm*/ None).await?;
+    let fixture = reviewer_fixture(
+        ChildKind::LegacyWithSmallReviewerOutput,
+        /*prewarm*/ None,
+    )
+    .await?;
     let first = reserve(&fixture.root).await?;
     let (reviewer, binding) = fixture.load_reviewer(first.thread_id()).await?;
     invoke(&binding, "subscribe", json!({"channel_name":"release"})).await?;

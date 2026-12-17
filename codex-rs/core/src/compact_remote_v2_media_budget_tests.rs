@@ -409,6 +409,7 @@ fn image_treatment_preserves_client_developer_boundary_behavior() {
 fn unmeasured_file_audio_above_item_cap_keeps_only_trailing_text() {
     let boundary = message(vec![file_audio(), text("after")]);
     let actual = truncate_retained_messages(
+        &ActiveInputContext::default(),
         vec![ResponseItemEnvelope::new(boundary)],
         /*max_tokens*/ 20_000,
         RetainedImageBudget::Enabled,

@@ -122,10 +122,13 @@ pub(crate) async fn handle_response_stream_error(
             ?delay,
             "model at capacity; waiting to retry"
         );
-        sess.notify_stream_error(
+        sess.send_event(
             turn_context,
-            format!("Model at capacity. Retrying in {}s...", delay.as_secs()),
-            err,
+            EventMsg::StreamError(StreamErrorEvent {
+                message: format!("Model at capacity. Retrying in {}s...", delay.as_secs()),
+                codex_error_info: Some(err.to_codex_protocol_error()),
+                additional_details: Some(err.to_string()),
+            }),
         )
         .await;
         codex_client::record_retry!(retry_state.capacity_retries, delay, operation);
@@ -201,18 +204,7 @@ pub(crate) async fn handle_response_stream_error(
             retry_count == 1 && sess.services.model_client.responses_websocket_enabled();
         let long_first_wait =
             first_websocket_retry && should_report_first_websocket_retry(request, &err, delay);
-        if long_first_wait && matches!(err.details(), CodexErrorDetails::ServerOverloaded) {
-            // The normal disconnect notice retains HTTP 429, but loses typed overloads.
-            sess.send_event(
-                turn_context,
-                EventMsg::StreamError(StreamErrorEvent {
-                    message: format!("Reconnecting... {retry_count}/{max_retries}"),
-                    codex_error_info: Some(err.to_codex_protocol_error()),
-                    additional_details: Some(err.to_string()),
-                }),
-            )
-            .await;
-        } else if !first_websocket_retry || long_first_wait || cfg!(debug_assertions) {
+        if !first_websocket_retry || long_first_wait || cfg!(debug_assertions) {
             sess.notify_stream_error(
                 turn_context,
                 format!("Reconnecting... {retry_count}/{max_retries}"),
@@ -246,11 +238,10 @@ fn should_report_first_websocket_retry(
     matches!(request, ResponsesStreamRequest::Sampling)
         && err.retry_after().is_some()
         && delay >= LONG_RETRY_WAIT
-        && match err.details() {
-            CodexErrorDetails::ServerOverloaded => true,
-            CodexErrorDetails::RetryLimit(limit) => limit.status == StatusCode::TOO_MANY_REQUESTS,
-            _ => false,
-        }
+        && matches!(
+            err.details(),
+            CodexErrorDetails::RetryLimit(limit) if limit.status == StatusCode::TOO_MANY_REQUESTS
+        )
 }
 
 fn log_retry(

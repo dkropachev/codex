@@ -784,6 +784,7 @@ fn local_compaction_does_not_restore_a_rejected_user_pin() {
         retention: ItemRetention::AlwaysInThread,
     });
     let compacted = build_compacted_history_with_limit(
+        &Default::default(),
         &[ordinary.clone(), pin],
         "summary",
         COMPACT_USER_MESSAGE_MAX_TOKENS,

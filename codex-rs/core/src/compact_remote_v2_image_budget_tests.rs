@@ -66,6 +66,7 @@ fn text(value: &str) -> ContentItem {
 
 fn trim(items: Vec<ResponseItem>, max_tokens: usize) -> Vec<ResponseItem> {
     truncate_retained_messages(
+        &ActiveInputContext::default(),
         items.into_iter().map(ResponseItemEnvelope::new).collect(),
         max_tokens,
         RetainedImageBudget::Enabled,
@@ -244,12 +245,14 @@ fn image_treatment_preserves_text_only_boundary_behavior() {
     for max_tokens in [0, 1, 4, 16, 100] {
         assert_eq!(
             truncate_retained_messages(
+                &ActiveInputContext::default(),
                 vec![source.clone()],
                 max_tokens,
                 RetainedImageBudget::Enabled,
                 &FileAudioDurations::default(),
             ),
             truncate_retained_messages_for_remote_compaction(
+                &ActiveInputContext::default(),
                 vec![source.clone()],
                 max_tokens,
                 &FileAudioDurations::default()
@@ -275,12 +278,14 @@ fn image_treatment_preserves_client_developer_boundary_behavior() {
     for max_tokens in [1871, 1879, 1880, 1950, 2200] {
         assert_eq!(
             truncate_retained_messages(
+                &ActiveInputContext::default(),
                 vec![source.clone()],
                 max_tokens,
                 RetainedImageBudget::Enabled,
                 &FileAudioDurations::default()
             ),
             truncate_retained_messages_for_remote_compaction(
+                &ActiveInputContext::default(),
                 vec![source.clone()],
                 max_tokens,
                 &FileAudioDurations::default()

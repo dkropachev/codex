@@ -2297,7 +2297,11 @@ fn archived_untracked_threads_do_not_appear_in_agent_picker() -> Result<()> {
             )
             .await;
 
-            assert!(!app.thread_event_channels.contains_key(&archived_thread_id));
+            assert!(
+                !app.threads
+                    .thread_event_channels
+                    .contains_key(&archived_thread_id)
+            );
 
             let attachment_thread_id = ThreadId::new();
             app.handle_app_server_event(
@@ -2317,7 +2321,8 @@ fn archived_untracked_threads_do_not_appear_in_agent_picker() -> Result<()> {
             .await;
 
             assert!(
-                !app.thread_event_channels
+                !app.threads
+                    .thread_event_channels
                     .contains_key(&attachment_thread_id)
             );
 
@@ -2327,7 +2332,8 @@ fn archived_untracked_threads_do_not_appear_in_agent_picker() -> Result<()> {
                 Some("worker".to_string()),
                 /*is_closed*/ false,
             );
-            app.thread_event_channels
+            app.threads
+                .thread_event_channels
                 .insert(archived_thread_id, ThreadEventChannel::new(/*capacity*/ 1));
             let unloaded = ThreadId::new();
             let metadata = crate::multi_agents::AgentMetadata {
@@ -2335,6 +2341,7 @@ fn archived_untracked_threads_do_not_appear_in_agent_picker() -> Result<()> {
                 agent_role: Some("explorer".into()),
             };
             let request_id = app
+                .threads
                 .agent_navigation
                 .begin_picker_refresh(primary_thread_id)
                 .expect("picker refresh after missed archive");
@@ -2355,7 +2362,7 @@ fn archived_untracked_threads_do_not_appear_in_agent_picker() -> Result<()> {
             );
             assert_eq!(app.chat_widget.collab_agent_metadata(unloaded), metadata);
             assert_eq!(
-                app.thread_event_channels[&archived_thread_id].attachment(),
+                app.threads.thread_event_channels[&archived_thread_id].attachment(),
                 ThreadEventAttachment::ReplayOnly
             );
             Box::pin(app.open_agent_picker(&mut app_server)).await;
@@ -2379,118 +2386,13 @@ fn archived_untracked_threads_do_not_appear_in_agent_picker() -> Result<()> {
                 .replace(&archived_thread_id.to_string(), "[archived]")
             );
             assert_eq!(
-                app.agent_navigation.ordered_thread_ids(),
+                app.threads.agent_navigation.ordered_thread_ids(),
                 vec![primary_thread_id, archived_thread_id]
             );
             assert_eq!(app.active_thread_id, Some(primary_thread_id));
             Ok(())
         },
     )
-    .await?;
-
-    let archived_thread_id = ThreadId::new();
-    app.handle_app_server_event(
-        &app_server,
-        codex_app_server_client::AppServerEvent::ServerNotification(Box::new(
-            ServerNotification::ThreadArchived(ThreadArchivedNotification {
-                thread_id: archived_thread_id.to_string(),
-            }),
-        )),
-    )
-    .await;
-
-    assert!(
-        !app.threads
-            .thread_event_channels
-            .contains_key(&archived_thread_id)
-    );
-
-    let attachment_thread_id = ThreadId::new();
-    app.handle_app_server_event(
-        &app_server,
-        codex_app_server_client::AppServerEvent::ServerNotification(Box::new(
-            ServerNotification::ThreadAttachmentUpdated(ThreadAttachmentUpdatedNotification {
-                thread_id: attachment_thread_id.to_string(),
-                attachment_type: "pull_request".to_string(),
-                identity_key: r#"["github.com","openai","codex",123]"#.to_string(),
-                attachment_id: "attachment-1".to_string(),
-                operation: ThreadAttachmentOperation::Deleted,
-            }),
-        )),
-    )
-    .await;
-
-    assert!(
-        !app.threads
-            .thread_event_channels
-            .contains_key(&attachment_thread_id)
-    );
-
-    app.upsert_agent_picker_thread(
-        archived_thread_id,
-        Some("Missed archive".to_string()),
-        Some("worker".to_string()),
-        /*is_closed*/ false,
-    );
-    app.threads
-        .thread_event_channels
-        .insert(archived_thread_id, ThreadEventChannel::new(/*capacity*/ 1));
-    let unloaded = ThreadId::new();
-    let metadata = crate::multi_agents::AgentMetadata {
-        agent_nickname: Some("Kepler".into()),
-        agent_role: Some("explorer".into()),
-    };
-    let request_id = app
-        .threads
-        .agent_navigation
-        .begin_picker_refresh(primary_thread_id)
-        .expect("picker refresh after missed archive");
-    assert!(
-        app.apply_agent_picker_thread_refresh(
-            &app_server,
-            primary_thread_id,
-            request_id,
-            Ok(crate::app_event::AgentPickerThreadRefresh {
-                threads: Vec::new(),
-                archived_threads: HashMap::from([
-                    (archived_thread_id, Default::default()),
-                    (unloaded, metadata.clone()),
-                ]),
-            }),
-        )
-        .is_none()
-    );
-    assert_eq!(app.chat_widget.collab_agent_metadata(unloaded), metadata);
-    assert_eq!(
-        app.threads.thread_event_channels[&archived_thread_id].attachment(),
-        ThreadEventAttachment::ReplayOnly
-    );
-    Box::pin(app.open_agent_picker(&mut app_server)).await;
-    let archived_picker = render_bottom_popup(&app.chat_widget, /*width*/ 80);
-    app.handle_app_server_event(
-        &app_server,
-        codex_app_server_client::AppServerEvent::ServerNotification(Box::new(
-            ServerNotification::ThreadUnarchived(ThreadUnarchivedNotification {
-                thread_id: archived_thread_id.to_string(),
-            }),
-        )),
-    )
-    .await;
-
-    assert_app_snapshot!(
-        "untracked_thread_notifications_agent_picker",
-        format!(
-            "Archived:\n{archived_picker}\nUnarchived:\n{}",
-            render_bottom_popup(&app.chat_widget, /*width*/ 80)
-        )
-        .replace(&archived_thread_id.to_string(), "[archived]")
-    );
-    assert_eq!(
-        app.threads.agent_navigation.ordered_thread_ids(),
-        vec![primary_thread_id, archived_thread_id]
-    );
-    assert_eq!(app.active_thread_id, Some(primary_thread_id));
-    Ok(())
 }
 
 #[tokio::test]

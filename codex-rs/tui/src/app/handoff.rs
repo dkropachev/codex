@@ -3,8 +3,11 @@
 use super::session_lifecycle::FreshThreadTransition;
 use super::session_lifecycle::ThreadAttachPresentation;
 use super::*;
+use crate::app_server_session::CloudThreadStart;
+use crate::app_server_session::ThreadStartChoices;
 use crate::chatwidget::UserMessage;
 use crate::handoff::HandoffPlan;
+use crate::session_start::SessionStartConfig;
 
 pub(super) enum HandoffTransferKind {
     Proceed,
@@ -131,7 +134,7 @@ impl App {
             .next()
             .ok_or_else(|| color_eyre::eyre::eyre!("source thread has no persisted Plan turn"))?;
         let (event_latest_turn_id, event_active_turn_id) =
-            if let Some(channel) = self.thread_event_channels.get(&thread_id) {
+            if let Some(channel) = self.threads.thread_event_channels.get(&thread_id) {
                 let store = channel.store.lock().await;
                 (
                     store.latest_turn_id.clone(),
@@ -163,8 +166,14 @@ impl App {
         } = request;
         if self.current_displayed_thread_id() != Some(source_thread_id)
             || self.overlay.is_some()
-            || self.agent_navigation.is_parent_owned(source_thread_id)
-            || self.pending_app_server_requests.has_pending_user_input()
+            || self
+                .threads
+                .agent_navigation
+                .is_parent_owned(source_thread_id)
+            || self
+                .threads
+                .pending_app_server_requests
+                .has_pending_user_input()
             || self.has_active_handoff_descendant(source_thread_id).await
             || !kind.is_locally_safe(&self.chat_widget, source_thread_id, generation, &plan)
             || self.reject_pending_permission_root_switch()
@@ -247,13 +256,16 @@ impl App {
             self.chat_widget.rollout_path().as_deref(),
         );
         let started = match app_server
-            .start_thread_with_session_start_source(
-                &self.local_settings,
-                &config,
+            .start_thread_with_environment(
+                SessionStartConfig {
+                    local_settings: &self.local_settings,
+                    config: &config,
+                },
+                ThreadStartChoices::Session(&[]),
                 Some(ThreadStartSource::Clear),
                 /*remote_cwd_override*/ None,
                 /*selected_profile*/ None,
-                self.backend_preference_context.local_cwd.as_deref(),
+                CloudThreadStart::Project(self.backend_preference_context.local_cwd.as_deref()),
             )
             .await
         {
@@ -329,8 +341,11 @@ impl App {
         if self.primary_thread_id != Some(thread_id)
             || self.current_displayed_thread_id() != Some(thread_id)
             || self.overlay.is_some()
-            || self.agent_navigation.is_parent_owned(thread_id)
-            || self.pending_app_server_requests.has_pending_user_input()
+            || self.threads.agent_navigation.is_parent_owned(thread_id)
+            || self
+                .threads
+                .pending_app_server_requests
+                .has_pending_user_input()
             || self.has_active_handoff_descendant(thread_id).await
         {
             return;
@@ -346,8 +361,14 @@ impl App {
         if self.primary_thread_id != Some(source_thread_id)
             || self.current_displayed_thread_id() != Some(source_thread_id)
             || self.overlay.is_some()
-            || self.agent_navigation.is_parent_owned(source_thread_id)
-            || self.pending_app_server_requests.has_pending_user_input()
+            || self
+                .threads
+                .agent_navigation
+                .is_parent_owned(source_thread_id)
+            || self
+                .threads
+                .pending_app_server_requests
+                .has_pending_user_input()
             || self.has_active_handoff_descendant(source_thread_id).await
         {
             if self.chat_widget.thread_id() == Some(source_thread_id) {
@@ -362,6 +383,7 @@ impl App {
 
     async fn has_active_handoff_descendant(&self, source_thread_id: ThreadId) -> bool {
         if self
+            .threads
             .agent_navigation
             .ordered_threads()
             .into_iter()
@@ -371,7 +393,7 @@ impl App {
         {
             return true;
         }
-        for (thread_id, channel) in &self.thread_event_channels {
+        for (thread_id, channel) in &self.threads.thread_event_channels {
             if *thread_id != source_thread_id
                 && channel.store.lock().await.active_turn_id().is_some()
             {

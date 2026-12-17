@@ -41,8 +41,6 @@ pub(super) fn cached_attribution_policy(
 // Exercise auth recovery with the production budget. Cold debug CI builds can
 // exceed the shorter test-only deadline before mocked retries finish.
 const POLICY_RESOLUTION_TIMEOUT: Duration = Duration::from_secs(5);
-#[cfg(test)]
-const POLICY_RESOLUTION_TIMEOUT: Duration = Duration::from_millis(500);
 pub(super) const POLICY_RETRY_DELAY: Duration = Duration::from_secs(30);
 
 pub(super) async fn resolve_attribution_policy(
