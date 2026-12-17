@@ -1584,7 +1584,7 @@ async fn contributor_fails_closed_when_luna_classification_fails() -> Result<()>
         server.uri().trim_start_matches("ws://")
     )));
     config.features.enable(Feature::GuardianV2)?;
-    ConversationBackend::stop(fixture.test.codex.thread_extension_data());
+    ConversationBackend::stop(fixture.test.codex.thread_extension_data()).await;
     fixture.registry.thread_lifecycle_contributors()[0]
         .on_thread_start(ThreadStartInput {
             config: &config,
