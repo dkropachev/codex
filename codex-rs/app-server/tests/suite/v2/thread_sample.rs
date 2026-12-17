@@ -609,8 +609,10 @@ async fn sample_in_progress_turn_uses_captured_history(
     let commentary = responses::ev_message_item_added("commentary", "");
     let mut commentary_done = responses::ev_assistant_message("commentary", "Progress");
     commentary_done["item"]["phase"] = json!("commentary");
+    let mut earlier_commentary = responses::ev_message_item_added("earlier-commentary", "");
+    earlier_commentary["item"]["phase"] = json!("commentary");
     let mut prediction = responses::ev_message_item_added("prediction", "Con");
-    prediction["item"]["phase"] = json!("final_answer");
+    prediction["item"]["phase"] = json!("partial_answer");
     streams.extend([
         vec![StreamingSseChunk {
             gate: None,
@@ -626,6 +628,9 @@ async fn sample_in_progress_turn_uses_captured_history(
                     commentary,
                     responses::ev_output_text_delta("Progress"),
                     commentary_done,
+                    earlier_commentary,
+                    responses::ev_output_text_delta("Still checking"),
+                    responses::ev_assistant_message("earlier-commentary", "Still checking"),
                     responses::ev_reasoning_summary_text_delta("Summary"),
                     prediction,
                     responses::ev_output_text_delta("tinu"),
