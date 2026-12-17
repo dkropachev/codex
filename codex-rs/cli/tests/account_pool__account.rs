@@ -169,7 +169,7 @@ fn account_list_json_includes_pool_metadata_and_memberships() -> Result<()> {
             "primary": {"usedPercent": 25, "windowDurationMins": 300, "resetsAt": 2000000000},
             "secondary": {"usedPercent": 100, "windowDurationMins": 10080, "resetsAt": 2000000000},
             "credits": {"hasCredits": true, "unlimited": false, "balance": "12.345600"},
-            "individualLimit": {"limit": "100.00", "used": "75.125", "remainingPercent": 25, "resetsAt": 2000000000},
+            "individualLimit": {"unit": "credit", "limit": "100.00", "used": "75.125", "remainingPercent": 25, "resetsAt": 2000000000},
             "spendControlReached": true, "rateLimitReachedType": "workspace_member_usage_limit_reached"
         }, {
             "limitId": "codex_spark", "limitName": "Spark", "normalModelSlug": "gpt-spark", "planType": "pro",

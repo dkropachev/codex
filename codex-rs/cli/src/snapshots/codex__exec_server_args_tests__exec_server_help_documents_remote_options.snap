@@ -18,15 +18,12 @@ Options:
           paths for nested keys. Values are parsed as TOML or, if parsing fails,
           as literal strings.
 
-      --enable <FEATURE>
-          Enable a feature (repeatable)
-
       --strict-config
           Error out when config.toml contains fields that are not recognized by
           this version of Codex
 
-      --disable <FEATURE>
-          Disable a feature (repeatable)
+      --enable <FEATURE>
+          Enable a feature (repeatable)
 
       --linux-sandbox-pid-namespace <MODE>
           Linux PID namespace: isolate (default) or inherit. Inherit allows
@@ -34,6 +31,9 @@ Options:
           dedicated environment
 
           [default: isolate]
+
+      --disable <FEATURE>
+          Disable a feature (repeatable)
 
       --linux-sandbox-transparent-tcp
           Route managed Linux sandbox TCP through the SOCKS proxy
