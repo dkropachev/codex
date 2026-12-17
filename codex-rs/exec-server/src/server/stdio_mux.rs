@@ -1,6 +1,7 @@
 //! Serve each HTTP/2 CONNECT stream as an independent stdio connection.
-//! Half-closing the request detaches the session. After response EOF,
-//! the client can resume the session on a fresh stream.
+//! Request EOF detaches the session once the reader observes it. A busy
+//! inline request can delay EOF if the input queue is full. After response
+//! EOF, the client can resume the session on a fresh stream.
 
 use std::convert::Infallible;
 use std::future::ready;

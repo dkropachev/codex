@@ -120,9 +120,13 @@ impl Tunnel {
         self.input
             .send_data(Bytes::new(), /*end_of_stream*/ true)
             .unwrap();
-        while let Some(part) = self.output.data().await {
-            assert!(part.unwrap().is_empty());
-        }
+        timeout(Duration::from_secs(5), async {
+            while let Some(part) = self.output.data().await {
+                assert!(part.unwrap().is_empty());
+            }
+        })
+        .await
+        .expect("half-close should reach response EOF");
     }
 }
 

@@ -24,7 +24,7 @@ fn args(command: &tokio::process::Command) -> Vec<&str> {
 fn helpers_receive_only_metadata_and_custom_notifiers_keep_their_arguments() -> Result<()> {
     let payload = sample_hook_payload();
     let custom = [
-        r"C:\My Tools\notify.exe",
+        r"C:\My Tools\codex-computer-use.exe",
         "turn-ended",
         "a \"quoted\" argument",
         "",

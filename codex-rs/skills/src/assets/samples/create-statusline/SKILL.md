@@ -41,7 +41,7 @@ Use named theme or status colors to follow the user's theme. Codex accepts up to
 
 Codex debounces changes to the snapshot for 300 ms. It also refreshes one second after the last successful read completes, even if the snapshot stays the same or keeps changing.
 
-Each read attempt has a 5-second deadline. Codex retries timeouts and app-server errors up to twice, with delays of 1 second and then 2 seconds. A timed-out read must return during the delay before Codex can start the next attempt. Invalid responses and transport failures stop the reader immediately. Reselect the provider in `/statusline` to restart it after a failure.
+Each read attempt has a 5-second deadline. Codex retries timeouts and app-server errors up to twice, with delays of 1 second and then 2 seconds. A timed-out read must return during the delay before Codex can start the next attempt. Invalid responses received before the deadline and transport failures stop the reader immediately. Reselect the provider in `/statusline` to restart it after a failure.
 
 ### Enable and verify
 

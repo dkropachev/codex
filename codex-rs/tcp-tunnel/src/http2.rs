@@ -1,4 +1,4 @@
-//! HTTP/2 CONNECT admission and byte relay with bounded buffering and independent half-close.
+//! HTTP/2 CONNECT admission and byte relay with bounded buffering.
 use std::future::Future;
 use std::future::poll_fn;
 use std::pin::Pin;

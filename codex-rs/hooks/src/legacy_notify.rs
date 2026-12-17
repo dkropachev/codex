@@ -83,6 +83,12 @@ fn previous_notifier(args: &[String]) -> Option<Vec<String>> {
     let mut argv: Vec<String> = serde_json::from_str(encoded).ok()?;
     // Older configurations can nest helpers. Only unwrap the exact writer format.
     while is_computer_use_helper(argv.first()?) {
+        if let [_, action, option, ..] = argv.as_slice()
+            && action == "turn-ended"
+            && option != "--previous-notify"
+        {
+            break;
+        }
         let [_, action, flag, encoded] = argv.as_slice() else {
             return None;
         };
@@ -111,6 +117,7 @@ fn notify_commands(
 
     if let [program, action, args @ ..] = argv
         && action == "turn-ended"
+        && args.first().is_none_or(|arg| arg == "--previous-notify")
         && is_computer_use_helper(program)
     {
         let HookEvent::AfterAgent { event } = &payload.hook_event;
