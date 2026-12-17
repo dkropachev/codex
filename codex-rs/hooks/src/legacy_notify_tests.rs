@@ -113,6 +113,33 @@ fn unrelated_mac_commands_keep_the_full_notification() -> Result<()> {
 }
 
 #[test]
+fn saved_custom_notifiers_keep_other_actions_or_no_action() -> Result<()> {
+    let payload = sample_hook_payload();
+    for custom in [
+        vec!["codex-computer-use-arm64.exe", "custom-action"],
+        vec!["codex-computer-use.exe"],
+    ] {
+        let argv = [
+            MAC_HELPER.to_owned(),
+            "turn-ended".to_owned(),
+            "--previous-notify".to_owned(),
+            serde_json::to_string(&custom)?,
+        ];
+        let (_, previous) = notify_commands(&argv, &[], &payload).unwrap();
+        let previous = previous.expect("custom notifier should be retained");
+        assert_eq!(previous.as_std().get_program(), custom[0]);
+        let actual = args(&previous);
+        let (json, arguments) = actual.split_last().expect("legacy notification");
+        assert_eq!(arguments, &custom[1..]);
+        assert_eq!(
+            serde_json::from_str::<Value>(json)?,
+            expected_notification_json()
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn malformed_or_ambiguous_chains_only_run_cleanup() {
     let payload = sample_hook_payload();
     let base = ["codex-computer-use.exe", "turn-ended"].map(str::to_owned);
@@ -123,7 +150,6 @@ fn malformed_or_ambiguous_chains_only_run_cleanup() {
         vec!["[]"],
         vec![r#"[""]"#],
         vec![r#"["notify", 1]"#],
-        vec![r#"["codex-computer-use-arm64.exe", "unexpected"]"#],
         vec![r#"["codex-computer-use.exe", "turn-ended"]"#],
         vec![
             r#"["/tmp/SkyComputerUseClient.app/Contents/MacOS/SkyComputerUseClient","turn-ended","--previous-notify","bad-json"]"#,

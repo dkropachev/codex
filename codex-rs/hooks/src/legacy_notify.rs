@@ -73,6 +73,16 @@ fn is_computer_use_helper(program: &str) -> bool {
                 || name.eq_ignore_ascii_case("codex-computer-use-arm64")))
 }
 
+fn computer_use_turn_completion(argv: &[String]) -> Option<&[String]> {
+    let [program, action, args @ ..] = argv else {
+        return None;
+    };
+    (action == "turn-ended"
+        && args.first().is_none_or(|arg| arg == "--previous-notify")
+        && is_computer_use_helper(program))
+    .then_some(args)
+}
+
 fn previous_notifier(args: &[String]) -> Option<Vec<String>> {
     let [flag, encoded] = args else {
         return None;
@@ -82,19 +92,10 @@ fn previous_notifier(args: &[String]) -> Option<Vec<String>> {
     }
     let mut argv: Vec<String> = serde_json::from_str(encoded).ok()?;
     // Older configurations can nest helpers. Only unwrap the exact writer format.
-    while is_computer_use_helper(argv.first()?) {
-        if let [_, action, option, ..] = argv.as_slice()
-            && action == "turn-ended"
-            && option != "--previous-notify"
-        {
-            break;
-        }
-        let [_, action, flag, encoded] = argv.as_slice() else {
+    while let Some(helper_args) = computer_use_turn_completion(&argv) {
+        let [_, encoded] = helper_args else {
             return None;
         };
-        if action != "turn-ended" || flag != "--previous-notify" {
-            return None;
-        }
         argv = serde_json::from_str(encoded).ok()?;
     }
     Some(argv)
@@ -115,11 +116,7 @@ fn notify_commands(
         Some(command)
     };
 
-    if let [program, action, args @ ..] = argv
-        && action == "turn-ended"
-        && args.first().is_none_or(|arg| arg == "--previous-notify")
-        && is_computer_use_helper(program)
-    {
+    if let Some(args) = computer_use_turn_completion(argv) {
         let HookEvent::AfterAgent { event } = &payload.hook_event;
         let metadata = serde_json::to_string(&ComputerUseTurnCompletion {
             thread_id: event.thread_id,
