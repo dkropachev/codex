@@ -9,6 +9,7 @@ use ratatui::style::Stylize;
 use ratatui::text::Line;
 use ratatui::text::Span;
 use ratatui::widgets::Widget;
+use ratatui::widgets::WidgetRef;
 use unicode_width::UnicodeWidthStr;
 
 /// Controls whether a searchable list starts in search mode or waits for a shortcut.
@@ -78,7 +79,21 @@ impl ListSelectionView {
             } else {
                 self.search_query.clone().into()
             };
-            if self.on_demand_search_active() {
+            if let Some(editor) = &self.search_editor {
+                let mut field = search_area;
+                if let Some(mode) = editor.vim_mode_indicator_span()
+                    && field.width > 24
+                {
+                    field.width -= mode.width() as u16 + 1;
+                    Line::from(mode).right_aligned().render(search_area, buf);
+                }
+                if self.search_query.is_empty() {
+                    Line::from(query_span).render(field, buf);
+                } else {
+                    WidgetRef::render_ref(&editor.as_ref(), field, buf);
+                }
+                self.search_cursor.set(editor.cursor_pos(field));
+            } else if self.on_demand_search_active() {
                 let label = "Search › ";
                 let active_style = super::super::picker_style::active_tab_style();
                 buf.set_style(search_area, active_style);

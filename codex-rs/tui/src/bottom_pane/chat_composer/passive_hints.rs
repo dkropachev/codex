@@ -258,7 +258,10 @@ impl ChatComposer {
                 .image_submit_blocked
                 .then_some(PASTE_REVIEW_HINT);
             let forms = reminder.into_iter().chain(["Paste pending."]);
-            hints.add(Action, forms.map(|text| text.dim().into()));
+            hints.add(
+                Action,
+                forms.map(|text| text.set_style(secondary_text_style()).into()),
+            );
             return Some(hints);
         }
         let mode = self.footer_mode();

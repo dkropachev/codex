@@ -318,7 +318,7 @@ async fn fullscreen_image_previews_follow_layout_without_entering_text_surfaces(
     image::RgbaImage::from_pixel(480, 160, image::Rgba([255, 0, 0, 255]))
         .save(&path)
         .unwrap();
-    // The square needs 36 MiB at full resolution, above the preview budget.
+    // The square needs 36.75 MiB at full resolution, above the preview budget.
     let square_path = dir.path().join("generated.jpg");
     image::RgbImage::new(3584, 3584).save(&square_path).unwrap();
     let cells: Vec<Arc<dyn HistoryCell>> = vec![

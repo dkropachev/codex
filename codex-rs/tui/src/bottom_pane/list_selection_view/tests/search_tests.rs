@@ -337,3 +337,36 @@ fn active_search_preserves_query_and_readable_styles_on_dark_and_light_surfaces(
         snapshots.join("\n\n")
     );
 }
+
+#[test]
+fn vim_search_renders_the_editor_cursor_and_mode() {
+    let (tx, _rx) = unbounded_channel();
+    let mut editor = crate::bottom_pane::TextArea::new();
+    editor.set_vim_enabled(true);
+    let mut view = new_view(
+        SelectionViewParams {
+            is_searchable: true,
+            search_editor: Some(Box::new(editor)),
+            search_placeholder: Some("Type to search".into()),
+            ..Default::default()
+        },
+        AppEventSender::new(tx),
+    );
+    view.set_search_query("text".into());
+    view.handle_key_event(KeyEvent::from(KeyCode::Char('0')));
+    let width = 48;
+    let area = Rect::new(
+        /*x*/ 0,
+        /*y*/ 0,
+        width,
+        view.desired_height(width),
+    );
+    let mut buffer = Buffer::empty(area);
+    view.render(area, &mut buffer);
+    let cursor = view.cursor_pos(area).expect("editable search cursor");
+    let row = (0..width)
+        .map(|x| buffer[(x, cursor.1)].symbol())
+        .collect::<String>();
+    assert_eq!(usize::from(cursor.0), row.find("text").unwrap());
+    insta::assert_snapshot!(row.trim_end());
+}
