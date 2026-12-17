@@ -178,3 +178,14 @@ def test_answer_display_is_read_in_thread_history_and_notifications():
     ).item.root.moderation
     assert moderated.moderated is True
     assert moderated.display is None
+
+
+def test_spend_control_credit_defaults_to_the_enum_member():
+    from openai_codex.generated.v2_all import SpendControlLimitSnapshot, SpendControlUnit
+
+    payload = {"limit": "100", "remainingPercent": 90, "resetsAt": 1, "used": "10"}
+    legacy = SpendControlLimitSnapshot.model_validate(payload)
+    current = SpendControlLimitSnapshot.model_validate({**payload, "unit": "credit"})
+
+    assert legacy == current
+    assert legacy.unit is SpendControlUnit.credit

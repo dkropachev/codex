@@ -619,6 +619,22 @@ def generate_v2_all(schema_dir: Path, *, format_output: bool = True) -> None:
     _preserve_open_enum(out_path, "PlanType")
     _normalize_generated_timestamps(out_path)
     _add_answer_display_fallback(out_path)
+    _normalize_spend_control_unit_default(out_path)
+
+
+def _normalize_spend_control_unit_default(out_path: Path) -> None:
+    """Use the typed credit default when older servers omit the unit."""
+    source = out_path.read_text()
+    source, count = re.subn(
+        r"(class SpendControlLimitSnapshot\(BaseModel\):\n(?:(?!\nclass ).)*?"
+        r"    unit: Annotated\[.*?\] = )(['\"]credit['\"])",
+        r"\g<1>SpendControlUnit.credit",
+        source,
+        flags=re.DOTALL,
+    )
+    if count != 1:
+        raise RuntimeError("Generated SDK is missing the spend-control credit default")
+    out_path.write_text(source)
 
 
 def _add_answer_display_fallback(out_path: Path) -> None:

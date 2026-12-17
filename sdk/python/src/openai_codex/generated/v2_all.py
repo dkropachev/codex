@@ -11095,7 +11095,7 @@ class SpendControlLimitSnapshot(BaseModel):
         Field(
             description="Unit of `used` and any numeric `limit`. Older servers omit this for credits."
         ),
-    ] = "credit"
+    ] = SpendControlUnit.credit
     used: str
 
 
