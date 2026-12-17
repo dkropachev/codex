@@ -19,6 +19,8 @@ use tokio::task::JoinHandle;
 use tokio::time::timeout;
 use tokio_util::task::AbortOnDropHandle;
 
+const IO_TIMEOUT: Duration = Duration::from_secs(5);
+
 struct Peer {
     client: h2::client::SendRequest<Bytes>,
     driver: AbortOnDropHandle<Result<(), h2::Error>>,
@@ -36,7 +38,10 @@ impl Peer {
         let (server, peer) = tokio::io::duplex(/*max_buf_size*/ 8192);
         let (reader, writer) = tokio::io::split(server);
         let worker = tokio::spawn(run_stdio(reader, writer, StdioMode::Multiplexed, processor));
-        let (client, driver) = h2::client::handshake(peer).await.unwrap();
+        let (client, driver) = timeout(IO_TIMEOUT, h2::client::handshake(peer))
+            .await
+            .expect("HTTP/2 handshake")
+            .unwrap();
         Self {
             client,
             worker,
@@ -46,15 +51,16 @@ impl Peer {
 
     async fn open(&self) -> Tunnel {
         let request = Request::connect("rpc.local").body(()).unwrap();
-        let (response, input) = self
-            .client
-            .clone()
-            .ready()
+        let (response, input) = timeout(IO_TIMEOUT, self.client.clone().ready())
             .await
+            .expect("HTTP/2 connection ready")
             .unwrap()
             .send_request(request, /*end_of_stream*/ false)
             .unwrap();
-        let response = response.await.unwrap();
+        let response = timeout(IO_TIMEOUT, response)
+            .await
+            .expect("CONNECT response")
+            .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
         Tunnel {
             input,
@@ -65,7 +71,7 @@ impl Peer {
     async fn stop(self) {
         drop(self.driver);
         // Physical EOF (including abrupt disconnect) must release every handler.
-        let _ = timeout(Duration::from_secs(5), self.worker)
+        let _ = timeout(IO_TIMEOUT, self.worker)
             .await
             .expect("all handlers should finish promptly after physical EOF")
             .unwrap();
@@ -85,16 +91,20 @@ impl Tunnel {
     }
 
     async fn response(&mut self) -> Value {
-        let mut line = Vec::new();
-        while !line.ends_with(b"\n") {
-            let part = self.output.data().await.unwrap().unwrap();
-            line.extend_from_slice(&part);
-            self.output
-                .flow_control()
-                .release_capacity(part.len())
-                .unwrap();
-        }
-        serde_json::from_slice(&line).unwrap()
+        timeout(IO_TIMEOUT, async {
+            let mut line = Vec::new();
+            while !line.ends_with(b"\n") {
+                let part = self.output.data().await.unwrap().unwrap();
+                line.extend_from_slice(&part);
+                self.output
+                    .flow_control()
+                    .release_capacity(part.len())
+                    .unwrap();
+            }
+            serde_json::from_slice(&line).unwrap()
+        })
+        .await
+        .expect("JSON-RPC response")
     }
 
     async fn initialize(&mut self, resume_id: Option<&str>) -> Value {
@@ -120,7 +130,7 @@ impl Tunnel {
         self.input
             .send_data(Bytes::new(), /*end_of_stream*/ true)
             .unwrap();
-        timeout(Duration::from_secs(5), async {
+        timeout(IO_TIMEOUT, async {
             while let Some(part) = self.output.data().await {
                 assert!(part.unwrap().is_empty());
             }
@@ -170,7 +180,7 @@ async fn reset_allows_resume_and_keeps_an_initialized_sibling_usable() {
 
     let mut replacement = peer.open().await;
     // RST_STREAM has no detach acknowledgement. Retry while the old handler is attached.
-    let resumed = timeout(Duration::from_secs(5), async {
+    let resumed = timeout(IO_TIMEOUT, async {
         loop {
             let response = replacement.initialize(Some(&id)).await;
             if response["error"]["code"] != SESSION_ALREADY_ATTACHED_ERROR_CODE {
