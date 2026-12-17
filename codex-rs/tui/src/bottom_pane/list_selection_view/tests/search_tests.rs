@@ -369,4 +369,16 @@ fn vim_search_renders_the_editor_cursor_and_mode() {
         .collect::<String>();
     assert_eq!(usize::from(cursor.0), row.find("text").unwrap());
     insta::assert_snapshot!(row.trim_end());
+
+    view.set_search_query(
+        "first words occupy the first wrapped line and the cursor follows the visible tail".into(),
+    );
+    let mut buffer = Buffer::empty(area);
+    view.render(area, &mut buffer);
+    let cursor = view.cursor_pos(area).expect("scrolled search cursor");
+    let row = (0..width)
+        .map(|x| buffer[(x, cursor.1)].symbol())
+        .collect::<String>();
+    assert!(row.contains("visible tail"));
+    insta::assert_snapshot!("vim_search_scrolls_to_the_editor_cursor", row.trim_end());
 }

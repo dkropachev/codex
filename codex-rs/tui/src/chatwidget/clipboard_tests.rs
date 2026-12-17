@@ -26,6 +26,30 @@ async fn image_job_typing_submission_timeout_and_stale_completion() {
     chat.handle_key_event(KeyCode::Char('x').into());
     chat.handle_key_event(KeyCode::Backspace.into());
     insta::assert_snapshot!(hint(&chat), @"Paste pending.");
+    crate::terminal_palette::with_test_default_colors(
+        crate::terminal_probe::DefaultColors {
+            fg: (230, 230, 230),
+            bg: (18, 20, 30),
+        },
+        || {
+            let width = 80;
+            let area = Rect::new(
+                /*x*/ 0,
+                /*y*/ 0,
+                width,
+                chat.desired_height(width),
+            );
+            let mut buffer = Buffer::empty(area);
+            chat.render(area, &mut buffer);
+            let hint_start = buffer
+                .content()
+                .iter()
+                .rev()
+                .find(|cell| cell.symbol() == "P")
+                .expect("paste hint");
+            insta::assert_debug_snapshot!(hint_start.style());
+        },
+    );
     chat.handle_key_event(KeyCode::Enter.into());
     insta::assert_snapshot!(hint(&chat), @"Paste pending. Review the draft before sending.");
     chat.handle_paste("after".into());
