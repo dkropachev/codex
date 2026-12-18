@@ -4920,7 +4920,6 @@ dependencies = [
  "anyhow",
  "codex-collaboration-mode-templates",
  "codex-context-fragments",
- "codex-execpolicy",
  "codex-execpolicy-rules",
  "codex-git-utils",
  "codex-guardian-context",
