@@ -95,6 +95,7 @@ jobs:
         run: |
           bazel_clippy_args=(
             --config=clippy
+            --keep_going
             --build_metadata=COMMIT_SHA=${GITHUB_SHA}
             --build_metadata=TAG_job=clippy
           )
