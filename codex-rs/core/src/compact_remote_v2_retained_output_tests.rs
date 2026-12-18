@@ -62,18 +62,21 @@ fn retained_tool_outputs_enforce_item_cap_in_all_budget_paths(
     ];
     let retained = match path {
         RetainedBudgetPath::ImagesEnabled => truncate_retained_messages(
+            &ActiveInputContext::default(),
             items,
             RETAINED_MESSAGE_TOKEN_BUDGET,
             RetainedImageBudget::Enabled,
             &FileAudioDurations::default(),
         ),
         RetainedBudgetPath::ImagesDisabled => truncate_retained_messages(
+            &ActiveInputContext::default(),
             items,
             RETAINED_MESSAGE_TOKEN_BUDGET,
             RetainedImageBudget::Disabled,
             &FileAudioDurations::default(),
         ),
         RetainedBudgetPath::FreshWindow => truncate_retained_messages_for_remote_compaction(
+            &ActiveInputContext::default(),
             items,
             RETAINED_MESSAGE_TOKEN_BUDGET,
             &FileAudioDurations::default(),

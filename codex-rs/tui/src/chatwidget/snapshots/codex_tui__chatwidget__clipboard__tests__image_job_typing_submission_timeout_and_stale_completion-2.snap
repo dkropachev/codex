@@ -1,0 +1,5 @@
+---
+source: tui/src/chatwidget/clipboard_tests.rs
+expression: hint_start.style()
+---
+Style::new().fg(Color::Rgb(145, 146, 150)).bg(Color::Reset).underline_color(Color::Reset)

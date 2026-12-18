@@ -1099,6 +1099,86 @@ async fn manual_compact_uses_custom_prompt() {
     }
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn local_compaction_orders_active_context_before_pending_mail() -> Result<()> {
+    skip_if_no_network!(Ok(()));
+    let server = start_mock_server().await;
+    let provider = local_compaction_provider(&server);
+    let test = test_codex()
+        .with_config(move |config| {
+            config.model_provider = provider;
+            set_test_compact_prompt(config);
+        })
+        .build_with_auto_env(&server)
+        .await?;
+    let mock = mount_sse_sequence(
+        &server,
+        vec![
+            sse(vec![ev_completed("first")]),
+            sse(vec![ev_completed("second")]),
+            sse(vec![
+                ev_assistant_message("summary", "Local checkpoint."),
+                ev_completed("compact"),
+            ]),
+            sse(vec![ev_completed("continued")]),
+        ],
+    )
+    .await;
+
+    let mut context = BTreeMap::new();
+    for (question, key) in [("old question", "page"), ("new question", "heartbeat")] {
+        let user = json!({
+            "type": "message", "role": "user", "id": "msg_repeated",
+            "content": [{"type": "input_text", "text": question}],
+        });
+        test.codex
+            .inject_response_items(vec![serde_json::from_value(user)?])
+            .await?;
+        context.insert(
+            key.to_owned(),
+            AdditionalContextEntry::new("active".to_owned(), AdditionalContextKind::Application),
+        );
+        test.codex
+            .start_or_steer_turn(
+                TurnInputRequest::user_input(Vec::new()).with_additional_context(context.clone()),
+            )
+            .await?;
+        wait_for_event(&test.codex, |ev| matches!(ev, EventMsg::TurnComplete(_))).await;
+    }
+    let mail = json!({
+        "type": "agent_message", "id": "agent_pending",
+        "author": "/root/worker", "recipient": "/root",
+        "content": [{"type": "input_text", "text": "Message Type: FINAL_ANSWER\nDone."}],
+    });
+    test.codex
+        .inject_response_items(vec![serde_json::from_value(mail)?])
+        .await?;
+    test.codex.submit(Op::Compact).await?;
+    wait_for_event(&test.codex, |ev| matches!(ev, EventMsg::TurnComplete(_))).await;
+    test.submit_turn("continue").await?;
+
+    let requests = mock.requests();
+    assert_eq!(requests.len(), 4);
+    let input = requests[3].input();
+    let summary = summary_with_prefix("Local checkpoint.");
+    let expected = [
+        "old question",
+        "<page>active</page>",
+        "new question",
+        "<heartbeat>active</heartbeat>",
+        summary.as_str(),
+        "Message Type: FINAL_ANSWER\nDone.",
+        "continue",
+    ];
+    let retained = input
+        .iter()
+        .filter_map(|item| item["content"][0]["text"].as_str())
+        .filter(|text| expected.contains(text))
+        .collect::<Vec<_>>();
+    assert_eq!(retained, expected);
+    Ok(())
+}
+
 #[test_case::test_case(false; "local_messages")]
 #[test_case::test_case(true; "remote_tool_outputs")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1228,13 +1308,17 @@ async fn additional_context_survives_compaction(remote: bool) -> Result<()> {
     assert_eq!(app_span["text"], initial_app_message);
     assert!(serde_json::to_vec(app_item)?.len() <= 10_000);
     // The context belongs to the compacted window, before the preserved second prompt.
+    let first_prompt = input
+        .iter()
+        .position(|item| item["content"][0]["text"] == "first")
+        .expect("preserved first prompt");
     let second_prompt = input
         .iter()
         .position(|item| item["content"][0]["text"] == "second")
         .expect("preserved second prompt");
     assert!(input[..second_prompt].contains(app_item));
     assert!(
-        input[..second_prompt]
+        input[first_prompt + 1..second_prompt]
             .iter()
             .any(|item| item["output"] == "current selection"
                 || item["content"][0]["text"]

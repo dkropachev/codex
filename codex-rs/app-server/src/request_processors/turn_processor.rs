@@ -709,6 +709,7 @@ impl TurnRequestProcessor {
         let turn_input_request = TurnInputRequest::new(input)
             .with_thread_settings(thread_settings)
             .on_start(TurnStartOptions {
+                client_turn_id: None,
                 inferred_workspace_kind,
                 direct_only_tool_namespaces: None,
                 inherited_client_metadata: Default::default(),
@@ -748,7 +749,7 @@ impl TurnRequestProcessor {
 
         if turn_has_input && started {
             let config_snapshot = thread.config_snapshot().await;
-            if config_snapshot.is_primary_environment_configured() {
+            if config_snapshot.are_environments_configured() {
                 codex_memories_write::start_memories_startup_task(
                     Arc::clone(&self.thread_manager),
                     thread_id,

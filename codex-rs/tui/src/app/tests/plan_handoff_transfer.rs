@@ -73,7 +73,7 @@ async fn prepare_handoff_plan_on_server(
         turn_completed_notification(source_thread_id, "planning-turn", TurnStatus::Completed),
         /*replay_kind*/ None,
     );
-    app.thread_event_channels[&source_thread_id]
+    app.threads.thread_event_channels[&source_thread_id]
         .store
         .lock()
         .await
@@ -291,13 +291,13 @@ async fn active_descendant_pauses_transfer_and_preserves_source() -> Result<()> 
         transfer,
     } = prepared_handoff_app().await?;
     let child_thread_id = ThreadId::new();
-    app.agent_navigation.upsert(
+    app.threads.agent_navigation.upsert(
         child_thread_id,
         /*agent_nickname*/ None,
         /*agent_role*/ None,
         /*is_closed*/ false,
     );
-    app.agent_navigation.mark_running(child_thread_id);
+    app.threads.agent_navigation.mark_running(child_thread_id);
     app.handle_event(&mut tui, &mut app_server, transfer)
         .await?;
 

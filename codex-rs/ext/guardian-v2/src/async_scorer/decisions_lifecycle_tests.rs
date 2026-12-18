@@ -45,7 +45,7 @@ async fn decisions_disagreement_failures_and_disabled_flag_preserve_baseline() -
         let mut initial_model = adaptive_model.as_ref().clone();
         initial_model.guardian = Some(Default::default());
         store.insert(initial_model);
-        ConversationBackend::stop(store);
+        ConversationBackend::stop(store).await;
         registry.thread_lifecycle_contributors()[0]
             .on_thread_start(ThreadStartInput {
                 config: &config,
@@ -217,7 +217,7 @@ async fn guardian_budget_rejects_both_backends_before_sending() -> Result<()> {
         let mut sampler_config = crate::async_scorer::sampler::tests::sampler_config(server.uri());
         sampler_config.max_input_tokens = 256;
         store.insert(LunaSampler::new(sampler_config));
-        ConversationBackend::stop(store);
+        ConversationBackend::stop(store).await;
         ConversationBackend::install(
             store,
             ConversationBackend::new(

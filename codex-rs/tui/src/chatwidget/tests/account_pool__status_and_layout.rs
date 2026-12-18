@@ -7,6 +7,7 @@ async fn rolling_rate_limit_snapshot_preserves_prior_individual_limit() {
     let (mut chat, _rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
     let mut usage_limits = snapshot(/*percent*/ 10.0);
     usage_limits.individual_limit = Some(SpendControlLimitSnapshot {
+        unit: codex_app_server_protocol::SpendControlUnit::Credit,
         limit: "25000".to_string(),
         used: "8000".to_string(),
         remaining_percent: 68,

@@ -2987,6 +2987,7 @@ mod tests {
             credential_file: None,
             base_url: Some(base_url),
             model_catalog_url: None,
+            usage_url: None,
             env_key: None,
             env_key_instructions: None,
             experimental_bearer_token: None,

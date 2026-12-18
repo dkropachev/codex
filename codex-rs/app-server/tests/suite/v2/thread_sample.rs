@@ -16,6 +16,7 @@ use codex_app_server_protocol::ThreadLoadedListResponse;
 use codex_app_server_protocol::ThreadSampleCancelResponse;
 use codex_app_server_protocol::ThreadSampleParams;
 use codex_app_server_protocol::ThreadSampleResponse;
+use codex_app_server_protocol::ThreadSampleTextDeltaNotification;
 use codex_app_server_protocol::ThreadSource;
 use codex_app_server_protocol::ThreadStartParams;
 use codex_app_server_protocol::TurnCompletedNotification;
@@ -144,6 +145,19 @@ async fn sample(
         .send_raw_request("thread/sample", Some(serde_json::to_value(params)?))
         .await?;
     timeout(WAIT, client.read_response(id)).await?
+}
+
+async fn assert_sample_delta(client: &mut TestAppServer, id: i64, delta: &str) -> Result<()> {
+    let notification: ThreadSampleTextDeltaNotification =
+        timeout(WAIT, client.read_notification("thread/sample/textDelta")).await??;
+    assert_eq!(
+        notification,
+        ThreadSampleTextDeltaNotification {
+            request_id: RequestId::Integer(id),
+            delta: delta.to_string(),
+        }
+    );
+    Ok(())
 }
 
 async fn ready_parent(
@@ -592,6 +606,32 @@ async fn sample_in_progress_turn_uses_captured_history(
         }]);
     }
     let child_request_index = streams.len() + 1;
+    let commentary = responses::ev_message_item_added("commentary", "");
+    let mut commentary_done = responses::ev_assistant_message("commentary", "Progress");
+    commentary_done["item"]["phase"] = json!("commentary");
+    let mut earlier_commentary = responses::ev_message_item_added("earlier-commentary", "");
+    earlier_commentary["item"]["phase"] = json!("commentary");
+    let mut commentary_without_added_id = responses::ev_message_item_added("missing-added-id", "");
+    commentary_without_added_id["item"]["phase"] = json!("commentary");
+    commentary_without_added_id["item"]
+        .as_object_mut()
+        .unwrap()
+        .remove("id");
+    let mut commentary_with_added_id = responses::ev_message_item_added("missing-done-id", "");
+    commentary_with_added_id["item"]["phase"] = json!("commentary");
+    let mut commentary_without_done_id =
+        responses::ev_assistant_message("missing-done-id", "Almost there");
+    commentary_without_done_id["item"]
+        .as_object_mut()
+        .unwrap()
+        .remove("id");
+    let mut commentary_with_empty_id = responses::ev_message_item_added("empty-done-id", "");
+    commentary_with_empty_id["item"]["phase"] = json!("commentary");
+    let commentary_done_with_empty_id = responses::ev_assistant_message("", "One final check");
+    let mut prediction = responses::ev_message_item_added("prediction", "Con");
+    prediction["item"]["phase"] = json!("final_answer");
+    let mut partial_answer = responses::ev_message_item_added("suffix", "!");
+    partial_answer["item"]["phase"] = json!("partial_answer");
     streams.extend([
         vec![StreamingSseChunk {
             gate: None,
@@ -600,13 +640,46 @@ async fn sample_in_progress_turn_uses_captured_history(
                 responses::ev_completed("parent"),
             ]),
         }],
-        vec![StreamingSseChunk {
-            gate: Some(sample_gate),
-            body: responses::sse(vec![
-                responses::ev_assistant_message("prediction", "Continue"),
-                responses::ev_completed("sample"),
-            ]),
-        }],
+        vec![
+            StreamingSseChunk {
+                gate: None,
+                body: responses::sse(vec![
+                    commentary,
+                    responses::ev_output_text_delta("Progress"),
+                    commentary_done,
+                    earlier_commentary,
+                    responses::ev_output_text_delta("Still checking"),
+                    responses::ev_reasoning_item_added("reasoning", &["Summary"]),
+                    responses::ev_reasoning_summary_text_delta("More reasoning"),
+                    responses::ev_reasoning_item("reasoning", &["Summary"], &[]),
+                    responses::ev_assistant_message("earlier-commentary", "Still checking"),
+                    commentary_without_added_id,
+                    responses::ev_output_text_delta("One more check"),
+                    responses::ev_assistant_message("missing-added-id", "One more check"),
+                    commentary_with_added_id,
+                    responses::ev_output_text_delta("Almost there"),
+                    commentary_without_done_id,
+                    commentary_with_empty_id,
+                    responses::ev_output_text_delta("One final check"),
+                    commentary_done_with_empty_id,
+                    prediction,
+                    responses::ev_output_text_delta("tinu"),
+                ]),
+            },
+            StreamingSseChunk {
+                gate: Some(sample_gate),
+                body: responses::sse(vec![
+                    responses::ev_reasoning_item_added("continuation-reasoning", &[]),
+                    responses::ev_reasoning_item("continuation-reasoning", &[], &[]),
+                    responses::ev_output_text_delta("e"),
+                    responses::ev_assistant_message("prediction", "Continue"),
+                    partial_answer,
+                    responses::ev_output_text_delta("?"),
+                    responses::ev_assistant_message("suffix", "!?"),
+                    responses::ev_completed("sample"),
+                ]),
+            },
+        ],
         vec![StreamingSseChunk {
             gate: None,
             body: responses::sse(vec![responses::ev_completed("parent-done")]),
@@ -655,11 +728,12 @@ async fn sample_in_progress_turn_uses_captured_history(
             "thread/sample",
             Some(json!({
                 "threadId": parent, "expectedTurnId": started.turn.id,
-                "allowInProgressTurn": true, "prompt": "Predict"
+                "allowInProgressTurn": true, "prompt": "Predict", "stream": true
             })),
         )
         .await?;
-    timeout(WAIT, server.wait_for_request_count(child_request_index + 1)).await?;
+    assert_sample_delta(&mut client, sample_id, "Con").await?;
+    assert_sample_delta(&mut client, sample_id, "tinu").await?;
     // Finish the parent after the child has captured the pending call.
     client
         .send_response(
@@ -736,7 +810,17 @@ async fn sample_in_progress_turn_uses_captured_history(
     release_sample.send(()).expect("sample stream waiting");
     let response: ThreadSampleResponse = timeout(WAIT, client.read_response(sample_id)).await??;
     assert_eq!(response.source_turn_id, started.turn.id);
-    assert_eq!(response.text.as_deref(), Some("Continue"));
+    assert_eq!(response.text.as_deref(), Some("Continue!?"));
+    assert_eq!(
+        client
+            .pending_notification_methods()
+            .iter()
+            .filter(|method| *method == "thread/sample/textDelta")
+            .count(),
+        2
+    );
+    assert_sample_delta(&mut client, sample_id, "e").await?;
+    assert_sample_delta(&mut client, sample_id, "!?").await?;
     Ok(())
 }
 
@@ -1037,8 +1121,10 @@ async fn sample_skips_inherited_stop_hooks() -> Result<()> {
     Ok(())
 }
 
+#[test_case(false; "buffered")]
+#[test_case(true; "streaming")]
 #[tokio::test]
-async fn sample_returns_null_for_custom_tool_calls() -> Result<()> {
+async fn sample_returns_null_for_custom_tool_calls(stream: bool) -> Result<()> {
     let server = responses::start_mock_server().await;
     let mut tool = responses::ev_custom_tool_call(
         "call",
@@ -1062,16 +1148,19 @@ async fn sample_returns_null_for_custom_tool_calls() -> Result<()> {
     let home = TempDir::new()?;
     let mut client = client(&home, &server, /*overrides*/ true).await?;
     let (parent_id, turn_id) = ready_parent(&mut client, ThreadStartParams::default()).await?;
-    let response = sample(
-        &mut client,
-        ThreadSampleParams {
-            thread_id: parent_id.clone(),
-            expected_turn_id: turn_id.clone(),
-            prompt: "Call the tool".to_string(),
-            ..Default::default()
-        },
-    )
-    .await?;
+    let id = client
+        .send_raw_request(
+            "thread/sample",
+            Some(serde_json::to_value(ThreadSampleParams {
+                thread_id: parent_id.clone(),
+                expected_turn_id: turn_id.clone(),
+                prompt: "Call the tool".to_string(),
+                stream,
+                ..Default::default()
+            })?),
+        )
+        .await?;
+    let response: ThreadSampleResponse = timeout(WAIT, client.read_response(id)).await??;
     assert_eq!(
         response,
         ThreadSampleResponse {
@@ -1083,6 +1172,18 @@ async fn sample_returns_null_for_custom_tool_calls() -> Result<()> {
             output_tokens: Some(5),
         }
     );
+    let method = "thread/sample/textDelta";
+    assert_eq!(
+        client
+            .pending_notification_methods()
+            .iter()
+            .filter(|name| *name == method)
+            .count(),
+        usize::from(stream)
+    );
+    if stream {
+        assert_sample_delta(&mut client, id, "Discard this partial answer").await?;
+    }
     assert_eq!(mock.requests().len(), 2);
     let id = client
         .send_raw_request("thread/loaded/list", Some(json!({})))
@@ -1304,6 +1405,7 @@ async fn sample_wait_keeps_parent_responsive_and_reclaims_child(stop: SampleStop
         thread_id: parent_id.clone(),
         expected_turn_id: turn_id,
         prompt: "Predict".to_string(),
+        stream: true,
         ..Default::default()
     };
     let sample_id = client

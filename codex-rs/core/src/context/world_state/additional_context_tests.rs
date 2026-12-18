@@ -54,7 +54,6 @@ fn input_patch_preserves_other_sections_and_restores_a_shortened_item() {
         panic!("expected a developer message");
     };
     content[0] = input_text("<app>shortened</app>".to_owned());
-    let mut retained = [shortened];
     let mut later = previous;
     let intervening_change = json!({"settings": {"mode": "after"}});
     later.apply_merge_patch(intervening_change.as_object().expect("intervening patch"));
@@ -64,13 +63,12 @@ fn input_patch_preserves_other_sections_and_restores_a_shortened_item() {
         Some(&json!({"mode": "after"}))
     );
 
-    assert!(
-        later
-            .restore_input_context(std::slice::from_ref(&original), &mut retained)
-            .is_empty()
-    );
-    assert_eq!(retained[0].item, original.item);
-    assert_eq!(retained[0].item.id(), original.item.id());
+    let mut history = crate::context_manager::ContextManager::default();
+    history.replace(vec![original.item.clone()]);
+    history.set_world_state_baseline(later);
+    let mut retained = BTreeMap::new();
+    ActiveInputContext::from_history(&history).retain(&[shortened], &mut retained);
+    assert_eq!(retained[&0].item, original.item);
 
     let Value::Object(active) = &patch.state[AdditionalContextState::ID] else {
         panic!("expected input checkpoint state");

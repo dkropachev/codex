@@ -83,6 +83,13 @@ pub struct LunaSamplerConfig {
     pub metrics: Option<Arc<dyn ExtensionMetrics>>,
 }
 
+/// Shutdown must wait for a cancelled stream and any detached usage write.
+pub(super) struct ClassifierUsage {
+    pub(super) thread: Arc<codex_core::CodexThread>,
+    pub(super) parent_turn_id: String,
+    pub(super) _active: tokio::sync::watch::Receiver<bool>,
+}
+
 /// One tool-less Luna classification request.
 pub struct LunaSamplingRequest {
     /// Generator selected by the owning session for response items.
@@ -104,6 +111,7 @@ pub struct LunaSamplingRequest {
     pub parent_turn_id: String,
     /// Trusted causal root of the owning turn, absent when unknown or ambiguous.
     pub root_turn_id: Option<String>,
+    pub(super) usage: Option<Arc<ClassifierUsage>>,
     /// Sampling expiry remains active until its response finishes draining.
     pub(super) pending_score: Option<PendingScore>,
     /// Responses turn ID for this classifier execution.
@@ -114,6 +122,13 @@ pub struct LunaSamplingRequest {
 pub(super) struct ConversationSample {
     pub(super) input: PreparedRequest,
     pub(super) sampling: LunaSamplingRequest,
+}
+
+/// Usage belongs to the exact completed prefix that can be replayed on the next check.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct RetainedHistory {
+    pub(super) items: Vec<ResponseItemEnvelope>,
+    pub(super) reported_tokens: Option<usize>,
 }
 
 /// Failures returned while connecting or sampling the Luna model.
@@ -331,6 +346,7 @@ impl LunaSampler {
             parent_response_id: request.parent_response_id.clone(),
             parent_turn_id: request.parent_turn_id.clone(),
             root_turn_id: request.root_turn_id.clone(),
+            usage: request.usage.clone(),
         }
     }
 
@@ -339,7 +355,7 @@ impl LunaSampler {
         &self,
         sample: ConversationSample,
         ready: oneshot::Sender<Result<SampledScore, LunaSamplerError>>,
-    ) -> Option<Vec<ResponseItemEnvelope>> {
+    ) -> Option<RetainedHistory> {
         let ConversationSample {
             input: review_request,
             sampling,
@@ -349,6 +365,7 @@ impl LunaSampler {
             ready: Some(ready),
             output: Some(Vec::new()),
             early_score: None,
+            reported_tokens: None,
             remaining_tokens: review_request
                 .max_input_tokens
                 .saturating_sub(INPUT_TOKEN_MARGIN)
@@ -379,19 +396,21 @@ impl LunaSampler {
         for (index, item) in native_replies {
             execution.request.input[index] = item;
         }
+        let reported_tokens = completion.reported_tokens;
         execution
             .request
             .input
             .extend(completion.finish(result, &mut telemetry)?);
-        Some(
-            execution
+        Some(RetainedHistory {
+            items: execution
                 .request
                 .input
                 .into_iter()
                 .zip(metadata.into_iter().chain(std::iter::repeat(None)))
                 .map(|(item, metadata)| ResponseItemEnvelope { item, metadata })
                 .collect(),
-        )
+            reported_tokens,
+        })
     }
 }
 

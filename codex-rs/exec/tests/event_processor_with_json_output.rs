@@ -1405,6 +1405,22 @@ fn token_usage_update_is_emitted_on_turn_completion() {
     );
 }
 
+fn final_answer_events(id: &str) -> Vec<ThreadEvent> {
+    vec![
+        ThreadEvent::ItemCompleted(ItemCompletedEvent {
+            item: ExecThreadItem {
+                id: id.to_string(),
+                details: ThreadItemDetails::AgentMessage(AgentMessageItem {
+                    text: "final answer".to_string(),
+                }),
+            },
+        }),
+        ThreadEvent::TurnCompleted(TurnCompletedEvent {
+            usage: Usage::default(),
+        }),
+    ]
+}
+
 #[test]
 fn turn_completion_recovers_final_message_from_turn_items() {
     let mut processor = EventProcessorWithJsonOutput::new(/*last_message_path*/ None);
@@ -1437,9 +1453,7 @@ fn turn_completion_recovers_final_message_from_turn_items() {
     assert_eq!(
         completed,
         CollectedThreadEvents {
-            events: vec![ThreadEvent::TurnCompleted(TurnCompletedEvent {
-                usage: Usage::default(),
-            })],
+            events: final_answer_events("item_0"),
             status: CodexStatus::InitiateShutdown,
         }
     );
@@ -1596,9 +1610,7 @@ fn turn_completion_overwrites_stale_final_message_from_turn_items() {
     assert_eq!(
         completed,
         CollectedThreadEvents {
-            events: vec![ThreadEvent::TurnCompleted(TurnCompletedEvent {
-                usage: Usage::default(),
-            })],
+            events: final_answer_events("item_1"),
             status: CodexStatus::InitiateShutdown,
         }
     );
@@ -1606,7 +1618,17 @@ fn turn_completion_overwrites_stale_final_message_from_turn_items() {
 }
 
 #[test]
-fn turn_completion_preserves_streamed_final_message_when_turn_items_are_empty() {
+fn turn_completion_preserves_streamed_final_message_without_repeating_it() {
+    check_streamed_final_message(Vec::new());
+    check_streamed_final_message(vec![ThreadItem::untimed(
+        serde_json::from_value(json!({
+            "type": "agentMessage", "id": "msg-streamed", "text": "streamed answer"
+        }))
+        .unwrap(),
+    )]);
+}
+
+fn check_streamed_final_message(items: Vec<ThreadItem>) {
     let mut processor = EventProcessorWithJsonOutput::new(/*last_message_path*/ None);
     let _ = processor.collect_thread_events(ServerNotification::ItemCompleted(
         ItemCompletedNotification::new(
@@ -1633,7 +1655,7 @@ fn turn_completion_preserves_streamed_final_message_when_turn_items_are_empty() 
                 id: "turn-1".to_string(),
                 root_turn_id: None,
                 items_view: codex_app_server_protocol::TurnItemsView::Full,
-                items: Vec::new(),
+                items,
                 status: TurnStatus::Completed,
                 error: None,
                 started_at: None,

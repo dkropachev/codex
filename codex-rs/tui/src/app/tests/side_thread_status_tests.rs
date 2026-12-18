@@ -129,7 +129,8 @@ async fn side_start_block_message_allows_replacing_open_side_conversation() {
 
     let parent_thread_id = ThreadId::new();
     let side_thread_id = ThreadId::new();
-    app.side_threads
+    app.threads
+        .side_threads
         .insert(side_thread_id, SideThreadState::new(parent_thread_id));
 
     app.active_thread_id = Some(parent_thread_id);
@@ -143,7 +144,7 @@ async fn side_start_block_message_allows_replacing_open_side_conversation() {
         )
     );
 
-    app.side_threads.remove(&side_thread_id);
+    app.threads.side_threads.remove(&side_thread_id);
     assert_eq!(app.side_start_block_message(), None);
 }
 
@@ -154,7 +155,8 @@ async fn side_parent_status_tracks_parent_turn_lifecycle() -> Result<()> {
     let side_thread_id = ThreadId::new();
     app.primary_thread_id = Some(parent_thread_id);
     app.active_thread_id = Some(side_thread_id);
-    app.side_threads
+    app.threads
+        .side_threads
         .insert(side_thread_id, SideThreadState::new(parent_thread_id));
 
     app.enqueue_thread_notification(
@@ -163,7 +165,8 @@ async fn side_parent_status_tracks_parent_turn_lifecycle() -> Result<()> {
     )
     .await?;
     assert_eq!(
-        app.side_threads
+        app.threads
+            .side_threads
             .get(&side_thread_id)
             .and_then(|state| state.parent_status),
         Some(SideParentStatus::Finished)
@@ -175,7 +178,8 @@ async fn side_parent_status_tracks_parent_turn_lifecycle() -> Result<()> {
     )
     .await?;
     assert_eq!(
-        app.side_threads
+        app.threads
+            .side_threads
             .get(&side_thread_id)
             .and_then(|state| state.parent_status),
         None
@@ -187,7 +191,8 @@ async fn side_parent_status_tracks_parent_turn_lifecycle() -> Result<()> {
     )
     .await?;
     assert_eq!(
-        app.side_threads
+        app.threads
+            .side_threads
             .get(&side_thread_id)
             .and_then(|state| state.parent_status),
         Some(SideParentStatus::Failed)
@@ -203,7 +208,8 @@ async fn side_parent_status_prioritizes_input_over_approval() -> Result<()> {
     let side_thread_id = ThreadId::new();
     app.primary_thread_id = Some(parent_thread_id);
     app.active_thread_id = Some(side_thread_id);
-    app.side_threads
+    app.threads
+        .side_threads
         .insert(side_thread_id, SideThreadState::new(parent_thread_id));
 
     app.enqueue_thread_request(
@@ -217,7 +223,8 @@ async fn side_parent_status_prioritizes_input_over_approval() -> Result<()> {
     )
     .await?;
     assert_eq!(
-        app.side_threads
+        app.threads
+            .side_threads
             .get(&side_thread_id)
             .and_then(|state| state.parent_status),
         Some(SideParentStatus::NeedsApproval)
@@ -229,7 +236,8 @@ async fn side_parent_status_prioritizes_input_over_approval() -> Result<()> {
     )
     .await?;
     assert_eq!(
-        app.side_threads
+        app.threads
+            .side_threads
             .get(&side_thread_id)
             .and_then(|state| state.parent_status),
         Some(SideParentStatus::NeedsInput)
@@ -246,7 +254,8 @@ async fn side_parent_status_prioritizes_input_over_approval() -> Result<()> {
     )
     .await?;
     assert_eq!(
-        app.side_threads
+        app.threads
+            .side_threads
             .get(&side_thread_id)
             .and_then(|state| state.parent_status),
         Some(SideParentStatus::NeedsApproval)
@@ -263,7 +272,8 @@ async fn side_parent_status_prioritizes_input_over_approval() -> Result<()> {
     )
     .await?;
     assert_eq!(
-        app.side_threads
+        app.threads
+            .side_threads
             .get(&side_thread_id)
             .and_then(|state| state.parent_status),
         None
@@ -306,7 +316,8 @@ async fn side_parent_status_prioritizes_input_over_approval() -> Result<()> {
             .expect("side conversation footer should be rendered")
     };
     assert_eq!(
-        app.side_threads
+        app.threads
+            .side_threads
             .get(&side_thread_id)
             .and_then(|state| state.parent_status),
         Some(SideParentStatus::NeedsInput)
@@ -326,14 +337,16 @@ async fn side_parent_status_prioritizes_input_over_approval() -> Result<()> {
         .await?;
     }
     assert_eq!(
-        app.side_threads
+        app.threads
+            .side_threads
             .get(&side_thread_id)
             .and_then(|state| state.parent_status),
         Some(SideParentStatus::NeedsApproval)
     );
     let approval_footer = side_footer(&app);
     assert!(
-        app.thread_event_channels
+        app.threads
+            .thread_event_channels
             .get(&parent_thread_id)
             .expect("parent thread channel should exist")
             .store
@@ -353,14 +366,16 @@ async fn side_parent_status_prioritizes_input_over_approval() -> Result<()> {
     )
     .await?;
     assert_eq!(
-        app.side_threads
+        app.threads
+            .side_threads
             .get(&side_thread_id)
             .and_then(|state| state.parent_status),
         None
     );
     let cleared_footer = side_footer(&app);
     assert!(
-        !app.thread_event_channels
+        !app.threads
+            .thread_event_channels
             .get(&parent_thread_id)
             .expect("parent thread channel should exist")
             .store

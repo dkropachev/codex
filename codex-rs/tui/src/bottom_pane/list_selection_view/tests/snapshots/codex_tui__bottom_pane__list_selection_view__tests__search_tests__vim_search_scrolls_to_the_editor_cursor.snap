@@ -1,0 +1,5 @@
+---
+source: tui/src/bottom_pane/list_selection_view/tests/search_tests.rs
+expression: row.trim_end()
+---
+  follows the visible tail         Vim: Normal

@@ -506,6 +506,66 @@ async fn committed_posts_reach_current_subscribers_once_across_channel_retries()
     Ok(())
 }
 
+#[test]
+fn inbox_trims_only_the_largest_serialized_text_in_tool_calls_and_results() -> anyhow::Result<()> {
+    use codex_protocol::protocol::TruncationPolicy;
+    use serde_json::json;
+
+    let log = "building…\n".repeat(100);
+    let call = json!({
+        "type": "function_call", "call_id": "build", "name": "shell",
+        "arguments": json!({"cmd": log}).to_string()
+    });
+    // The quotes are shorter than the build log in memory but larger after JSON escaping.
+    let result = json!({
+        "type": "function_call_output", "call_id": "build", "output": [
+            {"type": "input_text", "text": "Build failed with exit code 1"},
+            {"type": "input_text", "text": "\"".repeat(1000)},
+            {"type": "input_text", "text": log}
+        ]
+    });
+    for (mut payload, path) in [(call, "/arguments"), (result, "/output/1/text")] {
+        let id = json!({"ordinal": 1});
+        let message_id = uuid::Uuid::new_v4();
+        let original = json!({"type": "response_item", "payload": payload});
+        let post = json!({"id": id, "original": original}).to_string();
+
+        // Leave exactly enough room for the marker in the large field.
+        *payload.pointer_mut(path).context("large tool field")? = json!("…[truncated]…");
+        let expected = json!({"sources": [{
+            "id": id, "message_id": message_id,
+            "message": {"type": "response_item", "payload": payload}, "truncated": true
+        }]});
+        let policy = TruncationPolicy::Bytes(expected.to_string().len());
+        let posts = std::iter::once((1, message_id, post.as_str()));
+        let item = crate::sampling::context_input("guardian_original_evidence", &expected, policy)?;
+        assert_eq!(crate::delivery::evidence_batch(posts, policy)?, (item, 1));
+    }
+    Ok(())
+}
+
+#[test]
+fn truncated_inbox_post_uses_a_conservative_byte_budget() -> anyhow::Result<()> {
+    use codex_protocol::protocol::MAX_MODEL_CONTEXT_OUTPUT_PAYLOAD_TOKENS;
+    use codex_protocol::protocol::TruncationPolicy;
+    use serde_json::Value;
+    use serde_json::json;
+
+    let message_id = uuid::Uuid::new_v4();
+    let text = "é\"".repeat(11_000);
+    let post = json!({"id":{"ordinal":1}, "original":text}).to_string();
+    let posts = std::iter::once((1, message_id, post.as_str()));
+    let (item, count) = crate::delivery::evidence_batch(posts, TruncationPolicy::Bytes(64 * 1024))?;
+    assert_eq!(count, 1);
+    let wire = serde_json::to_value(item)?;
+    let output = wire["output"].as_str().context("review notification")?;
+    assert!(output.len() <= MAX_MODEL_CONTEXT_OUTPUT_PAYLOAD_TOKENS);
+    let batch: Value = serde_json::from_str(output)?;
+    assert_eq!(batch["sources"][0]["truncated"], true);
+    assert_eq!(batch["sources"][0]["message_id"], json!(message_id));
+    Ok(())
+}
+
 #[test_case::test_case(None; "capture_failure_and_reenrollment")]
 #[test_case::test_case(Some((20, 1)); "two_copies_exceed_the_limit")]
 #[test_case::test_case(Some((36, 0)); "one_copy_exceeds_the_limit_without_sampling")]
