@@ -108,10 +108,24 @@ runs:
         echo "$destination" >> "$GITHUB_PATH"
         "$destination/dotslash.exe" --version
 
-    - name: Install just
+    - name: Install just (Unix)
+      if: runner.os != 'Windows'
       uses: taiki-e/install-action@4cef1412cce204788f482e778a0b9187f9626a29 # v2.87.21
       with:
         tool: just@1.51.0
+
+    - name: Install just (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $target, $sha256 = switch ($env:RUNNER_ARCH) {
+          'X64' { 'x86_64-pc-windows-msvc', '09d1138b6845e73f04bff5e26be3f57663bddca25e36fe6241d28a5aa310b64e' }
+          'ARM64' { 'aarch64-pc-windows-msvc', '12bf56b5b3463e20a1dbb61e3d14748efaefb49231223ef465fbec4d442e2d20' }
+          default { throw "Unsupported Windows runner architecture: $env:RUNNER_ARCH" }
+        }
+        ./.github/scripts/install-windows-release-tool.ps1 `
+          -Url "https://github.com/casey/just/releases/download/1.51.0/just-1.51.0-$target.zip" `
+          -Sha256 $sha256 -Executable just.exe
 
     # Some integration tests spawn DotSlash from a stable system path rather
     # than inheriting the action-local PATH entry.
