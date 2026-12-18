@@ -84,6 +84,8 @@ async fn account_pool_status_renders_in_live_tui() -> Result<()> {
         contents.contains("Session status") && contents.contains("h/→ tabs")
     })
     .await?;
+    // Startup can drain terminal input for up to a second after drawing a modal.
+    tokio::time::sleep(Duration::from_secs(/*secs*/ 2)).await;
     writer.send(b"h".to_vec()).await?;
 
     wait_for_screen(
