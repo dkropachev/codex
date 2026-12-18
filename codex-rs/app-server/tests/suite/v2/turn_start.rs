@@ -2880,7 +2880,7 @@ async fn turn_start_applies_default_mode_instructions_only_after_explicit_mode_v
         let headers = texts
             .iter()
             .filter_map(|text| text.strip_prefix("<collaboration_mode>"))
-            .map(|text| text.lines().next().unwrap())
+            .map(|text| text.lines().next().expect("collaboration mode header line"))
             .collect::<Vec<_>>();
         assert_eq!(headers, expected, "{prompt}");
     }

@@ -615,7 +615,7 @@ async fn sample_in_progress_turn_uses_captured_history(
     commentary_without_added_id["item"]["phase"] = json!("commentary");
     commentary_without_added_id["item"]
         .as_object_mut()
-        .unwrap()
+        .expect("commentary added event item is an object")
         .remove("id");
     let mut commentary_with_added_id = responses::ev_message_item_added("missing-done-id", "");
     commentary_with_added_id["item"]["phase"] = json!("commentary");
@@ -623,7 +623,7 @@ async fn sample_in_progress_turn_uses_captured_history(
         responses::ev_assistant_message("missing-done-id", "Almost there");
     commentary_without_done_id["item"]
         .as_object_mut()
-        .unwrap()
+        .expect("commentary completed event item is an object")
         .remove("id");
     let mut commentary_with_empty_id = responses::ev_message_item_added("empty-done-id", "");
     commentary_with_empty_id["item"]["phase"] = json!("commentary");
