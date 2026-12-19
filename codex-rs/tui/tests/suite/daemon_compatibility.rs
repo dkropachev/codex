@@ -8,6 +8,7 @@ use anyhow::bail;
 use anyhow::ensure;
 use codex_app_server_protocol::InitializeResponse;
 use codex_app_server_protocol::JSONRPCMessage;
+use core_test_support::responses;
 use futures::SinkExt;
 use futures::StreamExt;
 use serde_json::json;
@@ -15,6 +16,7 @@ use tokio::net::UnixListener;
 use tokio::net::UnixStream;
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::Message;
+use wiremock::matchers::body_string_contains;
 
 async fn read_version_probe_message(
     probe: &mut WebSocketStream<UnixStream>,
@@ -32,6 +34,32 @@ async fn incompatible_daemon_can_run_embedded_for_explicit_features() -> Result<
         let cwd = codex_utils_cargo_bin::repo_root()?;
         let home = tempfile::tempdir_in("/tmp")?;
         write_test_config_with_bundled_models(home.path(), &cwd)?;
+        let model_server = responses::start_mock_server().await;
+        let _title = responses::mount_sse_once_match(
+            &model_server,
+            body_string_contains(r#"\"thread_source\":\"thread_title\""#),
+            responses::sse(vec![
+                responses::ev_assistant_message("title", r#"{"title":"Daemon recovery"}"#),
+                responses::ev_completed("title-response"),
+            ]),
+        )
+        .await;
+        let reply = responses::mount_sse_once_match(
+            &model_server,
+            body_string_contains(r#"\"thread_source\":\"user\""#),
+            responses::sse(vec![
+                responses::ev_assistant_message("reply", "Embedded server finished the turn."),
+                responses::ev_completed("reply-response"),
+            ]),
+        )
+        .await;
+        let config_path = home.path().join("config.toml");
+        let config = std::fs::read_to_string(&config_path)?;
+        let base_url = model_server.uri();
+        std::fs::write(
+            config_path,
+            format!("openai_base_url = '{base_url}/v1'\n{config}"),
+        )?;
         let socket = codex_app_server_client::app_server_control_socket_path(home.path())?;
         std::fs::create_dir_all(socket.parent().unwrap())?;
         let listener = UnixListener::bind(socket.as_path())?;
@@ -98,18 +126,31 @@ async fn incompatible_daemon_can_run_embedded_for_explicit_features() -> Result<
             );
             Ok::<_, anyhow::Error>(listener.into_std()?)
         });
-        let args = if scenario == "explicit disable" {
-            vec!["-c", "features.api_key_model_discovery=false"]
+        let feature_override = if scenario == "explicit disable" {
+            "features.api_key_model_discovery=false"
         } else {
-            vec!["-c", "features.api_key_model_discovery=true"]
+            "features.api_key_model_discovery=true"
         };
-        let mut terminal = PtyCodex::start(&cwd, home, &args)?;
+        let mut terminal = PtyCodex::start(
+            &cwd,
+            home,
+            &["-c", feature_override, "Check the embedded server."],
+        )?;
         terminal.wait_for_screen("Background server has incompatible feature settings")?;
         let listener = tokio::time::timeout(std::time::Duration::from_secs(/*secs*/ 5), server)
             .await
             .context("recovery prompt appeared without a completed daemon version probe")???;
         terminal.write_input(b"1")?;
         terminal.wait_for_startup()?;
+        terminal.wait_for_screen("Embedded server finished the turn.")?;
+        assert!(
+            reply
+                .single_request()
+                .input()
+                .iter()
+                .any(|item| item["role"] == "user"
+                    && item["content"][0]["text"] == "Check the embedded server.")
+        );
         terminal.wait_for_screen("warning")?;
         terminal.write_input(b"\x14")?;
         let (snapshot, warning_end) = match scenario {
@@ -130,13 +171,6 @@ async fn incompatible_daemon_can_run_embedded_for_explicit_features() -> Result<
             .find(|line| line.contains("Running without the shared background server"))
             .context("missing warning line")?;
         insta::assert_snapshot!(snapshot, warning);
-        terminal.write_input(b"\x14")?;
-        // Submit the command as one paste event, not a partially buffered key burst.
-        terminal.write_input(b"\x1b[200~/status\x1b[201~")?;
-        terminal.wait_for_screen("/status")?;
-        terminal.write_input(b"\r")?;
-        terminal.wait_for_screen("Model:")?;
-        ensure!(!terminal.screen_contains("unix://"));
         // No one has accepted since the probe. Even a retry that immediately disconnected
         // and fell back to embedded would still be queued on this nonblocking listener.
         match listener.accept() {

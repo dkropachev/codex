@@ -337,7 +337,7 @@ switches and disappear after they are answered or resolved.
 - TUI schema/hook request shaping is covered: codex-rs/tui/src/bottom_pane/chat_composer/workflow_completion_tests.rs:completion_request_tracks_partial_input_and_active_value,field_and_value_results_become_popup_hints
 - TUI option completion reaches the app-server host using the active project cwd: codex-rs/tui/src/workflow_completion_rpc_tests.rs:completion_uses_app_server_project_workflow
 - Workflow completion popup rendering is covered: codex-rs/tui/src/bottom_pane/command_popup.rs:workflow_exact_command_shows_schema_field_hints,workflow_option_value_completion_uses_value_hint_enums
-- Pending user-input prompts replay while unresolved and are removed after an answer: codex-rs/tui/src/app/pending_interactive_replay.rs:thread_event_snapshot_keeps_pending_request_user_input,thread_event_snapshot_drops_resolved_request_user_input_after_user_answer,thread_event_snapshot_keeps_newer_request_user_input_pending_when_same_turn_has_queue
+- Pending user-input prompts replay while unresolved and are removed after an answer: codex-rs/tui/src/app/pending_interactive_replay.rs:thread_event_snapshot_keeps_pending_request_user_input,thread_event_snapshot_drops_resolved_request_user_input_after_user_answer,thread_event_snapshot_drops_answered_request_user_input_for_multi_prompt_turn,answering_the_second_question_preserves_the_first_even_with_the_same_item_id
 
 ### login-auth (auth and login behavior)
 
