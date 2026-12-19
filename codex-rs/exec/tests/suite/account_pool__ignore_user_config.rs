@@ -8,6 +8,11 @@ use core_test_support::responses::start_mock_server;
 use core_test_support::test_codex_exec::test_codex_exec;
 use pretty_assertions::assert_eq;
 use serde_json::json;
+use wiremock::Mock;
+use wiremock::ResponseTemplate;
+use wiremock::matchers::header;
+use wiremock::matchers::method;
+use wiremock::matchers::path;
 
 const TEST_CHATGPT_ID_TOKEN: &str = "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJlbWFpbCI6InVzZXJAZXhhbXBsZS5jb20iLCJlbWFpbF92ZXJpZmllZCI6dHJ1ZSwiaHR0cHM6Ly9hcGkub3BlbmFpLmNvbS9hdXRoIjp7ImNoYXRncHRfdXNlcl9pZCI6InVzZXItMTIzNDUiLCJ1c2VyX2lkIjoidXNlci0xMjM0NSIsImNoYXRncHRfcGxhbl90eXBlIjoicHJvIiwiY2hhdGdwdF9hY2NvdW50X2lkIjoiYWNjb3VudC0xMjMifX0.c2ln";
 const ACCOUNT_POOL_CONFIG: &str = r#"
@@ -102,5 +107,84 @@ async fn exec_ignore_user_config_prefers_codex_api_key_over_account_pool() -> an
         Some("Bearer dummy")
     );
 
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn exec_tries_spark_route_when_regular_quota_is_exhausted() -> anyhow::Result<()> {
+    let model = "gpt-5.3-codex-spark";
+    let test = test_codex_exec();
+    let server = start_mock_server().await;
+    write_file_account_auth(&test, "pool-token")?;
+    Mock::given(method("GET"))
+        .and(path("/backend-api/wham/usage"))
+        .respond_with(ResponseTemplate::new(/*s*/ 200).set_body_json(json!({
+            "rate_limit": {
+                "allowed": false,
+                "limit_reached": true,
+                "primary_window": {"used_percent": 100}
+            },
+            "additional_rate_limits": [{
+                "metered_feature": "bengalfox",
+                "rate_limit": {
+                    "allowed": true,
+                    "limit_reached": false,
+                    "primary_window": {"used_percent": 0}
+                }
+            }]
+        })))
+        .expect(1..)
+        .mount(&server)
+        .await;
+    // Stop at workspace discovery so the test can use the default provider
+    // without sending a request to its production inference endpoint.
+    Mock::given(method("GET"))
+        .and(path("/backend-api/wham/accounts/check"))
+        .and(header("authorization", "Bearer pool-token"))
+        .respond_with(ResponseTemplate::new(/*s*/ 503))
+        .expect(1..)
+        .mount(&server)
+        .await;
+    let chatgpt_url = format!("{}/backend-api", server.uri());
+    let catalog_path = test.home_path().join("models.json");
+    std::fs::write(
+        &catalog_path,
+        serde_json::to_vec(&json!({"models": [{
+            "slug": model,
+            "display_name": "Spark",
+            "base_instructions": "Test instructions",
+            "supported_reasoning_levels": [],
+            "shell_type": "disabled",
+            "visibility": "list",
+            "supported_in_api": true,
+            "priority": 0,
+            "support_verbosity": false,
+            "truncation_policy": {"mode": "tokens", "limit": 10_000},
+            "experimental_supported_tools": []
+        }]}))?,
+    )?;
+
+    test.cmd()
+        .env_remove(CODEX_API_KEY_ENV_VAR)
+        .env_remove(CODEX_ACCESS_TOKEN_ENV_VAR)
+        .env_remove(OPENAI_API_KEY_ENV_VAR)
+        .arg("-c")
+        .arg(format!(
+            "chatgpt_base_url={}",
+            serde_json::to_string(&chatgpt_url)?
+        ))
+        .arg("-c")
+        .arg(format!(
+            "model_catalog_json={}",
+            serde_json::to_string(&catalog_path)?
+        ))
+        .args(["--model", model, "--skip-git-repo-check", "hello"])
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains(
+            "workspace routing discovery failed",
+        ));
+
+    server.verify().await;
     Ok(())
 }
