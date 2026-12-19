@@ -98,6 +98,7 @@ fn request_user_input_event_preserves_explicit_is_blocking_with_timer() {
             questions: Vec::new(),
             is_blocking: true,
             auto_resolution_ms: Some(60_000),
+            reply_id: None,
         }
     );
 }

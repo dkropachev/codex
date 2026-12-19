@@ -37,17 +37,21 @@ Settings:
 -- request 1 (turn) --
 00:message/developer:
     <MODEL_INSTRUCTIONS>
-01:message/developer[2]:
+01:message/developer:
+    <MODEL_INSTRUCTIONS>
+02:message/developer:
+    <MODEL_INSTRUCTIONS>
+03:message/developer[2]:
     [01] <PERMISSIONS_INSTRUCTIONS>
     [02] <tools>
         Deferred tool namespaces:
         - message_user: Ask the user questions.
         - multi_agent_v1: Tools for spawning and managing sub-agents.
         </tools>
-02:message/user:
+04:message/user:
     <ENVIRONMENT_CONTEXT>
-03:message/user:
+05:message/user:
     Read the image from history.
 -- request 2 (turn) --
-04:function_call/history.read_item:{"item_id":"item","window_id":"window"}
-05:function_call_output:<encrypted_content> | <input_image> | <input_image> | <input_image>
+06:function_call/history.read_item:{"item_id":"item","window_id":"window"}
+07:function_call_output:<encrypted_content> | <input_image> | <input_image> | <input_image>

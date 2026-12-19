@@ -825,9 +825,10 @@ async fn shadow_intake_enrolls_only_new_opted_in_roots(
             .iter()
             .map(|name| json!({"channel": name, "description": "Seed"}))
             .collect();
-        let seed = json!({"routes": [{"id":1,"channels":channels}], "descriptions": descriptions});
         let mut routed = NamedTraceEvents::subscribe("guardian_v3.housekeeping_routed");
         for order in [1, 2] {
+            let seed =
+                json!({"routes": [{"id":order,"channels":channels}], "descriptions": descriptions});
             let seed_request = mount_sse_once(
                 &server,
                 sse(vec![
@@ -860,7 +861,7 @@ async fn shadow_intake_enrolls_only_new_opted_in_roots(
             sse(vec![
                 ev_assistant_message(
                     "overflow",
-                    r#"{"routes":[{"id":2,"channels":["topic-0","new"]}],"descriptions":[{"channel":"new","description":"New topic"}]}"#,
+                    r#"{"routes":[{"id":3,"channels":["topic-0","new"]}],"descriptions":[{"channel":"new","description":"New topic"}]}"#,
                 ),
                 ev_completed("overflow"),
             ]),
