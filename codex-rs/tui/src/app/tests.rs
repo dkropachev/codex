@@ -2374,7 +2374,7 @@ fn archived_untracked_threads_do_not_appear_in_agent_picker() -> Result<()> {
                 app.threads.agent_navigation.ordered_thread_ids(),
                 vec![primary_thread_id, archived_thread_id]
             );
-            assert_eq!(app.active_thread_id, Some(primary_thread_id));
+            assert_eq!(app.active_thread_id(), Some(primary_thread_id));
             Ok(())
         },
     )
@@ -12129,7 +12129,7 @@ fn shutdown_first_exit_returns_immediate_exit_when_shutdown_submit_fails() -> Re
         || async {
             let mut app = Box::pin(make_test_app()).await;
             let thread_id = ThreadId::new();
-            app.active_thread_id = Some(thread_id);
+            app.bind_thread_view(Some(thread_id));
 
             let mut app_server = Box::pin(crate::start_embedded_app_server_for_picker(
                 app.chat_widget.config_ref(),
@@ -12156,7 +12156,7 @@ fn shutdown_first_exit_uses_app_server_shutdown_without_submitting_op() -> Resul
         || async {
             let (mut app, _app_event_rx, mut op_rx) = Box::pin(make_test_app_with_channels()).await;
             let thread_id = ThreadId::new();
-            app.active_thread_id = Some(thread_id);
+            app.bind_thread_view(Some(thread_id));
 
             let mut app_server = Box::pin(crate::start_embedded_app_server_for_picker(
                 app.chat_widget.config_ref(),

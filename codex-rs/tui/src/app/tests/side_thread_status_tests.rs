@@ -133,10 +133,10 @@ async fn side_start_block_message_allows_replacing_open_side_conversation() {
         .side_threads
         .insert(side_thread_id, SideThreadState::new(parent_thread_id));
 
-    app.active_thread_id = Some(parent_thread_id);
+    app.bind_thread_view(Some(parent_thread_id));
     assert_eq!(app.side_start_block_message(), None);
 
-    app.active_thread_id = Some(side_thread_id);
+    app.bind_thread_view(Some(side_thread_id));
     assert_eq!(
         app.side_start_block_message(),
         Some(
@@ -154,7 +154,7 @@ async fn side_parent_status_tracks_parent_turn_lifecycle() -> Result<()> {
     let parent_thread_id = ThreadId::new();
     let side_thread_id = ThreadId::new();
     app.primary_thread_id = Some(parent_thread_id);
-    app.active_thread_id = Some(side_thread_id);
+    app.bind_thread_view(Some(side_thread_id));
     app.threads
         .side_threads
         .insert(side_thread_id, SideThreadState::new(parent_thread_id));
@@ -207,7 +207,7 @@ async fn side_parent_status_prioritizes_input_over_approval() -> Result<()> {
     let parent_thread_id = ThreadId::new();
     let side_thread_id = ThreadId::new();
     app.primary_thread_id = Some(parent_thread_id);
-    app.active_thread_id = Some(side_thread_id);
+    app.bind_thread_view(Some(side_thread_id));
     app.threads
         .side_threads
         .insert(side_thread_id, SideThreadState::new(parent_thread_id));

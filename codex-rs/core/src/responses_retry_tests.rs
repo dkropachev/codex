@@ -54,8 +54,6 @@ async fn first_websocket_retry_notice_requires_a_long_server_delay() {
     ));
 }
 
-#[test_case::test_case(ResponsesStreamRequest::Sampling; "sampling")]
-#[test_case::test_case(ResponsesStreamRequest::LocalCompaction(CompactionPhase::PreTurn); "local compaction")]
 #[tokio::test]
 async fn capacity_retries_back_off_indefinitely_without_consuming_stream_budget() {
     let (session, turn_context) = make_session_and_context().await;
@@ -68,7 +66,6 @@ async fn capacity_retries_back_off_indefinitely_without_consuming_stream_budget(
         let start = Instant::now();
         let retry = handle_response_stream_error(
             &mut retry_state,
-            /*max_retries*/ 0,
             CodexErr::ServerOverloaded,
             &mut client_session,
             &session,
@@ -100,7 +97,6 @@ async fn capacity_retry_advice_stays_within_backoff_bounds() {
             .expect("valid retry deadline");
         handle_response_stream_error(
             &mut retry_state,
-            /*max_retries*/ 0,
             CodexErr::ServerOverloaded.with_retry_after(advice),
             &mut client_session,
             &session,
@@ -118,6 +114,9 @@ async fn capacity_retry_advice_stays_within_backoff_bounds() {
     }
 }
 
+#[test_case::test_case(ResponsesStreamRequest::Sampling; "sampling")]
+#[test_case::test_case(ResponsesStreamRequest::LocalCompaction(CompactionPhase::PreTurn); "local compaction")]
+#[tokio::test]
 async fn retry_logs_context_without_provider_details(request: ResponsesStreamRequest) {
     let (_session, turn_context) = make_session_and_context().await;
     let buffer: &'static std::sync::Mutex<Vec<u8>> =

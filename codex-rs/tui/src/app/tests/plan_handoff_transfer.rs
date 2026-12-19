@@ -302,7 +302,7 @@ async fn active_descendant_pauses_transfer_and_preserves_source() -> Result<()> 
         .await?;
 
     assert_eq!(app.chat_widget.thread_id(), Some(source_thread_id));
-    assert_eq!(app.active_thread_id, Some(source_thread_id));
+    assert_eq!(app.active_thread_id(), Some(source_thread_id));
     let message = std::iter::from_fn(|| events.try_recv().ok()).find_map(|event| match event {
         AppEvent::InsertHistoryCell(cell) => {
             let text = lines_to_single_string(&cell.display_lines(/*width*/ 80));
@@ -339,7 +339,7 @@ async fn fresh_start_failure_keeps_the_source_thread_visible() -> Result<()> {
         .await?;
 
     assert_eq!(app.chat_widget.thread_id(), Some(source_thread_id));
-    assert_eq!(app.active_thread_id, Some(source_thread_id));
+    assert_eq!(app.active_thread_id(), Some(source_thread_id));
     let message = std::iter::from_fn(|| events.try_recv().ok()).find_map(|event| match event {
         AppEvent::InsertHistoryCell(cell) => {
             let text = lines_to_single_string(&cell.display_lines(/*width*/ 80));
@@ -377,7 +377,7 @@ async fn handoff_thread_start_failure_keeps_source_and_does_not_execute() -> Res
         .await?;
 
     assert_eq!(app.chat_widget.thread_id(), Some(source_thread_id));
-    assert_eq!(app.active_thread_id, Some(source_thread_id));
+    assert_eq!(app.active_thread_id(), Some(source_thread_id));
     assert!(
         !std::iter::from_fn(|| events.try_recv().ok())
             .any(|event| matches!(event, AppEvent::CodexOp(AppCommand::UserTurn { .. })))
@@ -407,7 +407,7 @@ async fn source_revision_change_during_start_pauses_transfer() -> Result<()> {
         .await?;
 
     assert_eq!(app.chat_widget.thread_id(), Some(source_thread_id));
-    assert_eq!(app.active_thread_id, Some(source_thread_id));
+    assert_eq!(app.active_thread_id(), Some(source_thread_id));
     assert!(
         !std::iter::from_fn(|| events.try_recv().ok())
             .any(|event| matches!(event, AppEvent::CodexOp(AppCommand::UserTurn { .. })))
@@ -437,7 +437,7 @@ async fn newer_persisted_source_turn_pauses_transfer() -> Result<()> {
         .await?;
 
     assert_eq!(app.chat_widget.thread_id(), Some(source_thread_id));
-    assert_eq!(app.active_thread_id, Some(source_thread_id));
+    assert_eq!(app.active_thread_id(), Some(source_thread_id));
     assert!(
         !std::iter::from_fn(|| events.try_recv().ok())
             .any(|event| matches!(event, AppEvent::CodexOp(AppCommand::UserTurn { .. })))
@@ -458,7 +458,7 @@ async fn unavailable_source_turn_page_pauses_transfer() -> Result<()> {
         .await?;
 
     assert_eq!(app.chat_widget.thread_id(), Some(source_thread_id));
-    assert_eq!(app.active_thread_id, Some(source_thread_id));
+    assert_eq!(app.active_thread_id(), Some(source_thread_id));
     let emitted: Vec<_> = std::iter::from_fn(|| events.try_recv().ok()).collect();
     assert!(
         !emitted
