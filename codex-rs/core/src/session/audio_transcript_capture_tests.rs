@@ -611,6 +611,7 @@ fn inline_tool_failure_keeps_siblings_and_independent_transcripts_in_order() {
         &AudioTranscriptProvider::new(|_| None),
         &mut envelope,
         BTreeMap::from([(0, Arc::clone(&full)), (4, "Second recording".into())]),
+        &[],
     );
 
     assert_eq!(
@@ -657,7 +658,7 @@ fn transcript_storage_limit_reserves_space_for_later_recordings() {
         _ => None,
     });
 
-    capture_tool_audio(&provider, &mut envelope, BTreeMap::new());
+    capture_tool_audio(&provider, &mut envelope, BTreeMap::new(), &[]);
 
     assert_eq!(
         serde_json::to_value(envelope.item).unwrap()["output"],
@@ -700,6 +701,7 @@ fn code_mode_reports_omission_when_only_the_header_remains() {
         &AudioTranscriptProvider::new(|_| None),
         &mut envelope,
         BTreeMap::new(),
+        &[],
     );
 
     assert_eq!(
@@ -731,11 +733,13 @@ fn standalone_tool_audio_survives_a_transcript_cache_miss() {
         &AudioTranscriptProvider::new(|_| Some("Recorded speech.".into())),
         &mut envelope,
         BTreeMap::new(),
+        &[],
     );
     capture_tool_audio(
         &AudioTranscriptProvider::new(|_| None),
         &mut unavailable,
         BTreeMap::new(),
+        &[],
     );
 
     let metadata = envelope.metadata.unwrap();

@@ -92,6 +92,12 @@ pub(super) fn file_ids(items: &[ResponseItemEnvelope]) -> impl Iterator<Item = &
 /// A rejected clip must never be uploaded or sent to the transcript provider.
 type MeasuredPart = (FunctionCallOutputContentItem, usize, Option<PreparedAudio>);
 
+#[derive(Default)]
+pub(super) struct PreparedToolAudio {
+    pub(super) recordings: Vec<(usize, PreparedAudio)>,
+    pub(super) charges: Vec<usize>,
+}
+
 pub(super) async fn prepare_new_item(
     envelope: &mut ResponseItemEnvelope,
     durations: Arc<FileAudioDurations>,
@@ -99,18 +105,18 @@ pub(super) async fn prepare_new_item(
     thread_id: &str,
     ephemeral: bool,
     default_token_limit: usize,
-) -> Vec<(usize, PreparedAudio)> {
+) -> PreparedToolAudio {
     let ResponseItemEnvelope { item, metadata } = envelope;
     let (ResponseItem::FunctionCallOutput { output, .. }
     | ResponseItem::CustomToolCallOutput { output, .. }) = item
     else {
-        return Vec::new();
+        return PreparedToolAudio::default();
     };
     if !output.contains_audio() {
-        return Vec::new();
+        return PreparedToolAudio::default();
     }
     let Some(parts) = output.content_items_mut() else {
-        return Vec::new();
+        return PreparedToolAudio::default();
     };
     let metadata = metadata.get_or_insert_default();
     let limit = metadata
@@ -128,7 +134,7 @@ pub(super) async fn prepare_new_item(
         *output = codex_protocol::models::FunctionCallOutputPayload::from_text(
             "audio content omitted because it could not be processed".into(),
         );
-        return Vec::new();
+        return PreparedToolAudio::default();
     };
     let mut replaced_with_text = false;
     if let Some(store) = store {
@@ -162,22 +168,30 @@ pub(super) async fn prepare_new_item(
             TruncationPolicy::Tokens(repair_limit),
         );
     }
-    metadata.tool_audio_tokens = Some(admitted.iter().fold(0_usize, |total, (_, charge, _)| {
-        total.saturating_add(*charge)
-    }));
-    let mut recordings = Vec::new();
+    let mut prepared_audio = PreparedToolAudio {
+        recordings: Vec::new(),
+        charges: Vec::with_capacity(admitted.len()),
+    };
     let mut content = Vec::with_capacity(admitted.len());
-    for (part, _, prepared) in admitted {
+    for (part, charge, prepared) in admitted {
         if let Some(audio) = prepared {
             // Upload can fall back to an inline URL after consuming its bytes.
             // A missing payload must never shift a later recording into its slot.
-            recordings.push((content.len(), audio));
+            prepared_audio.recordings.push((content.len(), audio));
         }
+        prepared_audio.charges.push(charge);
         content.push(part);
     }
     output.body = codex_protocol::models::FunctionCallOutputBody::ContentItems(content);
     metadata.tool_audio_budget_applied = true;
-    recordings
+    metadata.tool_audio_tokens = Some(
+        prepared_audio
+            .charges
+            .iter()
+            .copied()
+            .fold(0_usize, usize::saturating_add),
+    );
+    prepared_audio
 }
 
 fn admit_tool_audio(

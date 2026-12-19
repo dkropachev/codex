@@ -230,7 +230,7 @@ async fn producer_bounded_audio_keeps_siblings_after_a_transcript_miss() {
         (file_id == "file_healthy_clip").then(|| Arc::from("Healthy recording."))
     });
 
-    prepare_new_item(
+    let prepared = prepare_new_item(
         &mut envelope,
         Arc::new(FileAudioDurations::with_durations_for_test([(
             "file_healthy_clip".to_owned(),
@@ -246,7 +246,7 @@ async fn producer_bounded_audio_keeps_siblings_after_a_transcript_miss() {
         serde_json::to_value(&envelope.item).unwrap()["output"],
         json!([first, healthy, caption])
     );
-    capture_tool_audio(&provider, &mut envelope, BTreeMap::new());
+    capture_tool_audio(&provider, &mut envelope, BTreeMap::new(), &prepared.charges);
 
     assert_eq!(
         serde_json::to_value(envelope.item).unwrap()["output"],
@@ -256,9 +256,13 @@ async fn producer_bounded_audio_keeps_siblings_after_a_transcript_miss() {
             {"type":"input_text","text":"audio content omitted because its transcript is unavailable"},
         ])
     );
+    let metadata = envelope.metadata.unwrap();
     assert_eq!(
-        envelope.metadata.unwrap().file_audio_transcripts,
-        BTreeMap::from([("file_healthy_clip".to_owned(), "Healthy recording.".into())])
+        (metadata.file_audio_transcripts, metadata.tool_audio_tokens),
+        (
+            BTreeMap::from([("file_healthy_clip".to_owned(), "Healthy recording.".into())]),
+            Some(10),
+        )
     );
 }
 

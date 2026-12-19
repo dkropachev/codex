@@ -174,7 +174,7 @@ impl Session {
             file_audio::resolve(self, file_ids).await;
             file_audio::snapshot(self).await
         };
-        let recordings = Box::pin(file_audio::prepare_new_item(
+        let prepared = Box::pin(file_audio::prepare_new_item(
             envelope,
             durations,
             file_backed.then_some(self.services.image_store.as_ref()),
@@ -189,7 +189,7 @@ impl Session {
             return;
         };
         let transcripts = if let Some(resolve) = resolve {
-            let (indices, clips): (Vec<_>, Vec<_>) = recordings.into_iter().unzip();
+            let (indices, clips): (Vec<_>, Vec<_>) = prepared.recordings.into_iter().unzip();
             let results = transcribe(resolve, clips, cancellation).await;
             indices
                 .into_iter()
@@ -199,7 +199,7 @@ impl Session {
         } else {
             BTreeMap::new()
         };
-        capture_tool_audio(&provider, envelope, transcripts);
+        capture_tool_audio(&provider, envelope, transcripts, &prepared.charges);
     }
 }
 
@@ -278,6 +278,7 @@ pub(super) fn capture_tool_audio(
     provider: &AudioTranscriptProvider,
     envelope: &mut ResponseItemEnvelope,
     mut inline: BTreeMap<usize, Arc<str>>,
+    charges: &[usize],
 ) {
     let ResponseItemEnvelope { item, metadata } = envelope;
     let Some(bytes_per_clip) =
@@ -310,6 +311,13 @@ pub(super) fn capture_tool_audio(
     let preloaded_omissions = std::mem::take(omitted);
     metadata.inline_audio_transcripts.clear();
     let mut dropped = false;
+    let mut drop_recording = |index: usize| {
+        dropped = true;
+        metadata.tool_audio_tokens = metadata
+            .tool_audio_tokens
+            .zip(charges.get(index))
+            .map(|(total, charge)| total.saturating_sub(*charge));
+    };
     for (index, part) in std::mem::take(parts).into_iter().enumerate() {
         let FunctionCallOutputContentItem::InputAudio { audio } = &part else {
             parts.push(part);
@@ -319,7 +327,7 @@ pub(super) fn capture_tool_audio(
             AudioReference::Inline { .. } => {
                 let text = inline.remove(&index);
                 if text.is_none() && require_transcript {
-                    dropped = true;
+                    drop_recording(index);
                     continue;
                 }
                 metadata
@@ -343,7 +351,7 @@ pub(super) fn capture_tool_audio(
                         omitted.insert(file_id.clone());
                     }
                 } else if require_transcript {
-                    dropped = true;
+                    drop_recording(index);
                     continue;
                 }
             }
