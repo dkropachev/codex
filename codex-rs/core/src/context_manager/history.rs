@@ -1597,37 +1597,57 @@ impl ContextManager {
     }
 }
 
+/// Reuse the trusted audio charge when upload replaced inline audio with file IDs.
+pub(crate) fn estimate_annotated_item_token_count(
+    envelope: &ResponseItemEnvelope,
+    durations: &FileAudioDurations,
+) -> i64 {
+    let audio_tokens = envelope
+        .metadata
+        .as_ref()
+        .filter(|metadata| metadata.tool_audio_budget_applied)
+        .and_then(|metadata| metadata.tool_audio_tokens);
+    estimate_output_item_token_count(&envelope.item, durations, audio_tokens)
+}
+
+fn estimate_output_item_token_count(
+    item: &ResponseItem,
+    durations: &FileAudioDurations,
+    audio_tokens: Option<usize>,
+) -> i64 {
+    let estimated = estimate_item_token_count_with_audio(item, durations);
+    let Some(audio_tokens) = audio_tokens else {
+        return estimated;
+    };
+    let output = match item {
+        ResponseItem::FunctionCallOutput { output, .. }
+        | ResponseItem::CustomToolCallOutput { output, .. } => output,
+        _ => return estimated,
+    };
+    let FunctionCallOutputBody::ContentItems(parts) = &output.body else {
+        return estimated;
+    };
+    let fallback_tokens = parts.iter().fold(0_usize, |sum, part| {
+        let FunctionCallOutputContentItem::InputAudio { audio } = part else {
+            return sum;
+        };
+        sum.saturating_add(durations.reference_tokens(audio))
+    });
+    if fallback_tokens == 0 {
+        return estimated;
+    }
+    estimated
+        .saturating_sub(i64::try_from(fallback_tokens).unwrap_or(i64::MAX))
+        .saturating_add(i64::try_from(audio_tokens).unwrap_or(i64::MAX))
+}
+
 fn bound_model_context_output_item(
     mut item: ResponseItem,
     durations: &FileAudioDurations,
     audio_tokens: Option<usize>,
 ) -> ResponseItem {
-    let estimate = |item: &ResponseItem| {
-        let estimated = estimate_item_token_count_with_audio(item, durations);
-        let Some(audio_tokens) = audio_tokens else {
-            return estimated;
-        };
-        let output = match item {
-            ResponseItem::FunctionCallOutput { output, .. }
-            | ResponseItem::CustomToolCallOutput { output, .. } => output,
-            _ => return estimated,
-        };
-        let FunctionCallOutputBody::ContentItems(parts) = &output.body else {
-            return estimated;
-        };
-        let fallback_tokens = parts.iter().fold(0_usize, |sum, part| {
-            let FunctionCallOutputContentItem::InputAudio { audio } = part else {
-                return sum;
-            };
-            sum.saturating_add(durations.reference_tokens(audio))
-        });
-        if fallback_tokens == 0 {
-            return estimated;
-        }
-        estimated
-            .saturating_sub(i64::try_from(fallback_tokens).unwrap_or(i64::MAX))
-            .saturating_add(i64::try_from(audio_tokens).unwrap_or(i64::MAX))
-    };
+    let estimate =
+        |item: &ResponseItem| estimate_output_item_token_count(item, durations, audio_tokens);
     if estimate(&item) <= i64::try_from(MAX_MODEL_CONTEXT_ITEM_TOKENS).unwrap_or(i64::MAX) {
         return item;
     }

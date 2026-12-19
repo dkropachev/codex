@@ -129,14 +129,22 @@ fn file_audio_is_charged_and_atomic_in_both_image_budget_modes() {
         item
     };
     let boundary = annotated_boundary(0);
-    let newest_tokens =
-        retained_message_token_count(&newest, RetainedImageBudget::Disabled, &durations).max(1);
+    let newest_tokens = retained_message_token_count(
+        &ResponseItemEnvelope::new(newest.clone()),
+        RetainedImageBudget::Disabled,
+        &durations,
+    )
+    .max(1);
     let after_tokens =
         media::content_item_token_count(&text("after"), RetainedImageBudget::Enabled, &durations);
     for image_budget in [RetainedImageBudget::Disabled, RetainedImageBudget::Enabled] {
         for (budget, expected) in [
             (
-                retained_message_token_count(&boundary, image_budget, &durations) + newest_tokens,
+                retained_message_token_count(
+                    &ResponseItemEnvelope::new(boundary.clone()),
+                    image_budget,
+                    &durations,
+                ) + newest_tokens,
                 vec![boundary.clone(), newest.clone()],
             ),
             (
@@ -320,7 +328,7 @@ fn older_media_keeps_both_labels_or_is_dropped_after_file_audio_fits() {
         ),
     ] {
         let parts = vec![text(&open), media, text(&close), file.clone()];
-        let whole = message(parts.clone());
+        let whole = ResponseItemEnvelope::new(message(parts.clone()));
         let source = message([vec![text("older text")], parts.clone()].concat());
         for image_budget in [RetainedImageBudget::Disabled, RetainedImageBudget::Enabled] {
             let whole_tokens = retained_message_token_count(&whole, image_budget, &durations);

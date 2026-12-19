@@ -4,7 +4,7 @@ use crate::compact_remote_v2::should_retain_client_item;
 use crate::context::ContextualUserFragment;
 use crate::context::ImageResizeNotice;
 use crate::context_manager::ContextManager;
-use crate::context_manager::estimate_item_token_count_with_audio;
+use crate::context_manager::estimate_annotated_item_token_count;
 use crate::session::FileAudioDurations;
 use crate::session::turn_context::TurnContext;
 use crate::tools::is_matching_tool_output;
@@ -43,7 +43,7 @@ impl HistoryItemGroup<'_> {
 
     pub(crate) fn estimated_token_count(&self, audio_durations: &FileAudioDurations) -> i128 {
         self.items()
-            .map(|item| i128::from(estimate_item_token_count_with_audio(item, audio_durations)))
+            .map(|item| i128::from(estimate_annotated_item_token_count(item, audio_durations)))
             .fold(0, i128::saturating_add)
     }
 
@@ -130,7 +130,7 @@ pub(crate) fn trim_function_call_history_to_fit_context_window(
     let original_items = history.annotated_items();
     let mut estimated_tokens = original_items
         .iter()
-        .map(|item| i128::from(estimate_item_token_count_with_audio(item, audio_durations)))
+        .map(|item| i128::from(estimate_annotated_item_token_count(item, audio_durations)))
         .fold(base_tokens, i128::saturating_add);
     let initial_estimated_tokens = i64::try_from(estimated_tokens).unwrap_or(i64::MAX);
     if initial_estimated_tokens <= context_window {
@@ -152,8 +152,8 @@ pub(crate) fn trim_function_call_history_to_fit_context_window(
         };
         estimated_tokens = estimated_tokens
             .saturating_sub(group.estimated_token_count(audio_durations))
-            .saturating_add(i128::from(estimate_item_token_count_with_audio(
-                &rewritten_item.item,
+            .saturating_add(i128::from(estimate_annotated_item_token_count(
+                &rewritten_item,
                 audio_durations,
             )));
         retained_len = group.source_position;

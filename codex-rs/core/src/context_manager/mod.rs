@@ -7,6 +7,7 @@ pub(crate) mod updates;
 pub(crate) use history::ContextManager;
 pub(crate) use history::HistoryReplacement;
 pub(crate) use history::MAX_MODEL_CONTEXT_ITEM_TOKENS;
+pub(crate) use history::estimate_annotated_item_token_count;
 pub(crate) use history::estimate_image_reference_bytes;
 pub(crate) use history::estimate_item_token_count;
 pub(crate) use history::estimate_item_token_count_with_audio;
