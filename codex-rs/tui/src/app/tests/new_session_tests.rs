@@ -2596,6 +2596,7 @@ async fn fresh_session_saves_input_restored_by_a_queued_interrupt() -> Result<()
     use crate::app::session_lifecycle::ThreadAttachPresentation;
     use codex_app_server_client::AppServerClient;
     use codex_app_server_client::CloudClient;
+    use codex_app_server_client::CloudOperation;
 
     let (mut app, _, _) = make_test_app_with_channels().await;
     let source = ThreadId::new();
@@ -2637,19 +2638,30 @@ async fn fresh_session_saves_input_restored_by_a_queued_interrupt() -> Result<()
         crate::app_server_session::ThreadParamsMode::Remote,
     );
     let mut tui = crate::tui::test_support::make_test_tui()?;
-    tokio::time::timeout(
-        Duration::from_secs(/*secs*/ 5),
-        crate::boxed_future!(app.adopt_fresh_session(
-            &mut tui,
-            &mut server,
-            prepared,
-            ThreadAttachPresentation::Fresh,
-            /*initial_user_message*/ None,
-            /*new_thread_name*/ None,
-        )),
-    )
+    tokio::time::timeout(Duration::from_secs(/*secs*/ 5), async {
+        tokio::join!(
+            crate::boxed_future!(app.adopt_fresh_session(
+                &mut tui,
+                &mut server,
+                prepared,
+                ThreadAttachPresentation::Fresh,
+                /*initial_user_message*/ None,
+                /*new_thread_name*/ None,
+            )),
+            async {
+                let command = commands.recv().await.expect("unsubscribe idle thread");
+                assert!(
+                    matches!(command.operation, CloudOperation::UnsubscribeIfIdle { thread_id, .. }
+                    if thread_id == source.to_string())
+                );
+                command
+                    .response
+                    .send(Ok(Ok(serde_json::Value::Null)))
+                    .expect("return the idle unsubscribe result");
+            }
+        );
+    })
     .await?;
-    assert!(commands.try_recv().is_err());
     let input = app.agents_overview.input_states.remove(&source).unwrap();
     app.chat_widget.restore_thread_input_state(
         Some(input),

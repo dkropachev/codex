@@ -136,6 +136,8 @@ async fn open_preview_without_dimensions() -> Result<(PtyCodex, TempDir)> {
 fn paste_into_preview(terminal: &mut PtyCodex) -> Result<()> {
     terminal.write_input(b"\x1b[200~draft\x1b[201~")?;
     terminal.wait_for_screen("palette-draft")?;
+    let version = concat!("OpenAI Codex (v", env!("CARGO_PKG_VERSION"), ")");
+    let normalized = format!("{:<width$}", "OpenAI Codex (v0.0.0)", width = version.len());
     insta::assert_snapshot!(
         "late_sixel_geometry",
         terminal
@@ -145,10 +147,7 @@ fn paste_into_preview(terminal: &mut PtyCodex) -> Result<()> {
             .map(str::trim_end)
             .collect::<Vec<_>>()
             .join("\n")
-            .replace(
-                concat!("OpenAI Codex (v", env!("CARGO_PKG_VERSION"), ")"),
-                "OpenAI Codex (v0.0.0)"
-            )
+            .replace(version, &normalized)
     );
     Ok(())
 }
