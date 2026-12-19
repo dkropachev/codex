@@ -13,7 +13,32 @@ cd "${repo_root}"
 # workflow is meant to catch.
 # The normal test job covers the Wine smoke test; omit its downloaded runtime
 # and cross-compile from this build-only release sweep.
-printf '%s\n' \
-  "//codex-rs/..." \
-  "-//codex-rs/core/tests/remote_env_windows:smoke-test" \
-  "-//codex-rs/v8-poc:all"
+# The largest native test binaries get separate Linux runners so each shard
+# only keeps its own linked outputs and their inputs on disk.
+case "${1:-all}" in
+  core)
+    printf '%s\n' \
+      "//codex-rs/core/..." \
+      "-//codex-rs/core/tests/remote_env_windows:smoke-test"
+    ;;
+  tui)
+    printf '%s\n' "//codex-rs/tui/..."
+    ;;
+  rest)
+    printf '%s\n' \
+      "//codex-rs/..." \
+      "-//codex-rs/core/..." \
+      "-//codex-rs/tui/..." \
+      "-//codex-rs/v8-poc:all"
+    ;;
+  all)
+    printf '%s\n' \
+      "//codex-rs/..." \
+      "-//codex-rs/core/tests/remote_env_windows:smoke-test" \
+      "-//codex-rs/v8-poc:all"
+    ;;
+  *)
+    printf 'Unknown release build partition: %s\n' "$1" >&2
+    exit 1
+    ;;
+esac
