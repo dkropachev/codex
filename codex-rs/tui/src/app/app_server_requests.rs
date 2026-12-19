@@ -86,7 +86,7 @@ pub(super) struct PendingAppServerRequests {
 
 impl PendingAppServerRequests {
     pub(super) fn has_pending_user_input(&self) -> bool {
-        self.user_inputs.values().any(|queue| !queue.is_empty())
+        !self.user_inputs.is_empty()
     }
 
     fn canonical_thread_id(thread_id: &str) -> String {

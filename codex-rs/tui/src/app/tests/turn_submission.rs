@@ -228,8 +228,9 @@ async fn compact_start_failure_is_shown_without_exiting() -> Result<()> {
     let mut app_server = Box::pin(crate::start_embedded_app_server_for_picker(&app.config)).await?;
     let thread_id = ThreadId::from_string("123e4567-e89b-12d3-a456-426614174000")?;
     app.bind_thread_view(Some(thread_id));
+    let cwd = app.config.cwd.to_path_buf();
     app.chat_widget
-        .handle_thread_session(test_thread_session(thread_id, app.config.cwd.to_path_buf()));
+        .handle_thread_session(test_thread_session(thread_id, cwd));
     while app_event_rx.try_recv().is_ok() {}
 
     app.chat_widget

@@ -1501,7 +1501,7 @@ async fn active_model_switch_uses_destination_token_window_and_budget_defaults()
         .await?,
         TurnSettingsUpdateOutcome::Applied
     );
-    answer_paused_turn(&test.codex, &request.turn_id).await?;
+    answer_paused_turn(&test.codex, &request).await?;
     wait_for_event(&test.codex, |event| match event {
         EventMsg::Error(error) => panic!("model activation failed: {}", error.message),
         EventMsg::TurnComplete(_) => true,

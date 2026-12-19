@@ -397,8 +397,12 @@ fn roster_checkpoint_restores_inline_facts_after_downgrade() -> Result<()> {
         mode: EnvironmentContextMode::Roster,
         ..inline.clone()
     };
-    let (mut persisted, _) = WorldState::render_section(inline.clone(), /*previous*/ None, []);
-    let (checkpoint, _) = WorldState::render_section(roster.clone(), Some(&persisted), []);
+    let mut inline_state = WorldState::default();
+    inline_state.add_section(inline.clone());
+    let (mut persisted, _) = inline_state.render_full();
+    let mut roster_state = WorldState::default();
+    roster_state.add_section(roster.clone());
+    let (checkpoint, _) = roster_state.render_history_diff(Some(&persisted), &[]);
     persisted.apply_merge_patch(&checkpoint.merge_patch_from(&persisted).unwrap());
     assert_eq!(
         serde_json::to_value(&persisted)?,
@@ -412,7 +416,9 @@ fn roster_checkpoint_restores_inline_facts_after_downgrade() -> Result<()> {
     )]
     .into_iter()
     .collect();
-    let (same_checkpoint, updates) = WorldState::render_section(changed, Some(&persisted), []);
+    let mut changed_state = WorldState::default();
+    changed_state.add_section(changed);
+    let (same_checkpoint, updates) = changed_state.render_history_diff(Some(&persisted), &[]);
     assert!(updates.is_empty());
     assert_eq!(same_checkpoint, persisted);
 

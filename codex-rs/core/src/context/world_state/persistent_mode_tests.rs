@@ -94,7 +94,10 @@ fn retained_persistent_instructions_are_replaced_or_retired_without_a_snapshot()
 fn oversized_persistent_instructions_are_truncated_below_context_limit() {
     let oversized = "configured persistent-mode guidance ".repeat(MAX_PERSISTENT_MODE_BODY_TOKENS);
     let state = PersistentModeState::new(
-        /*enabled*/ true, &oversized, /*send_user_message_async_available*/ false,
+        /*enabled*/ true,
+        &oversized,
+        /*approval_request_tool*/ None,
+        "functions.send_user_message_async",
     );
 
     assert!(state.instructions.contains("tokens truncated"));

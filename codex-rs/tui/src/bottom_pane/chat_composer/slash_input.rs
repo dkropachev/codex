@@ -374,8 +374,14 @@ impl ChatComposer {
             } => {
                 // Ensure popup filtering/selection reflects the latest composer text
                 // before applying completion.
-                let text = self.draft.textarea.text();
-                let first_line = text.lines().next().unwrap_or("").to_owned();
+                let first_line = self
+                    .draft
+                    .textarea
+                    .text()
+                    .lines()
+                    .next()
+                    .unwrap_or("")
+                    .to_owned();
                 let cursor = self.draft.textarea.cursor();
                 let filter_text = command_popup_filter_text(&first_line, cursor)
                     .unwrap_or_else(|| first_line.clone());
@@ -385,6 +391,7 @@ impl ChatComposer {
                 let items = popup.filtered_items();
                 let selected_cmd = popup.selected_item();
                 let has_selectable_item = selected_cmd.is_some();
+                let selected_cmd = selected_cmd.or_else(|| popup.unselected_tab_completion(&items));
                 let exact_workflow_boundary_completion = self
                     .slash_input()
                     .exact_workflow_boundary_completion(&first_line);
@@ -398,9 +405,8 @@ impl ChatComposer {
                 {
                     return (InputResult::None, true);
                 }
-                if let Some(selected_cmd) =
-                    selected_cmd.or_else(|| popup.unselected_tab_completion(&items))
-                {
+                if let Some(selected_cmd) = selected_cmd {
+                    let text = self.draft.textarea.text();
                     if selected_cmd.requires_explicit_selection()
                         && text.len() > filter_text.len()
                         && (text.trim_end().len() > filter_text.len()

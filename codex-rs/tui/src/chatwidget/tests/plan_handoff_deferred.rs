@@ -106,10 +106,7 @@ async fn shell_command_does_not_consume_deferred_handoff() {
     let (mut chat, mut events, mut ops) = completed_deferred_plan().await;
     while events.try_recv().is_ok() {}
 
-    let accepted = chat.submit_user_message_with_history_record(
-        UserMessage::from("!pwd"),
-        UserMessageHistoryRecord::UserMessageText,
-    );
+    let accepted = chat.submit_prompt(UserMessage::from("!pwd"), UserMessageSource::Prompt);
     assert!(accepted);
     let emitted: Vec<_> = std::iter::from_fn(|| events.try_recv().ok()).collect();
     let submitted_shell = matches!(ops.try_recv(), Ok(Op::RunUserShellCommand { .. }))

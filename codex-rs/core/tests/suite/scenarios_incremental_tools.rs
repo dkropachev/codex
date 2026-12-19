@@ -806,6 +806,7 @@ async fn resumed_large_catalog_removal_keeps_notices_separate() -> Result<()> {
                         name,
                         description: "Look up a value.".to_string(),
                         input_schema: json!({"type": "object", "properties": {}}),
+                        output_schema: None,
                         defer_loading: false,
                     })
                 })
