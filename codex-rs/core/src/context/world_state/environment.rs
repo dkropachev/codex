@@ -50,8 +50,9 @@ static POWERSHELL_VERSIONS: LazyLock<Mutex<BTreeMap<PathBuf, Option<String>>>> =
     LazyLock::new(Mutex::default);
 
 const ENVIRONMENT_CONTEXT_KIND: &str = "environments.environment_context";
-// Leave room within the item limit for the environment tags and the separately capped agent roster.
+// Leave room within the item limit for the tags and the subagent roster.
 const MAX_ENVIRONMENT_ROSTER_BYTES: usize = 8 * 1024;
+const MAX_SUBAGENT_ROSTER_BYTES: usize = 1_024;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum EnvironmentContextMode {
@@ -503,13 +504,27 @@ impl ContextualUserFragment for RenderedEnvironments {
             if !rendered.ends_with('\n') {
                 rendered.push('\n');
             }
+            const END: &str = "  </subagents>\n";
+            let start = rendered.len();
+            let is_roster = matches!(&self.body, EnvironmentBody::Roster(_));
             rendered.push_str("  <subagents>\n");
+            let mut omitted = false;
             for line in subagents.lines() {
+                if is_roster
+                    && rendered.len() - start + line.len() + "    \n".len() + END.len()
+                        > MAX_SUBAGENT_ROSTER_BYTES
+                {
+                    omitted = true;
+                    continue;
+                }
                 rendered.push_str("    ");
                 rendered.push_str(line);
                 rendered.push('\n');
             }
-            rendered.push_str("  </subagents>\n");
+            rendered.push_str(END);
+            if omitted {
+                rendered.push_str("  <subagents_omitted/>\n");
+            }
         }
         input_text(rendered)
     }
@@ -919,7 +934,6 @@ mod render_tests;
 
 pub(crate) fn format_agent_paths(paths: impl Iterator<Item = AgentPath>) -> String {
     const MAX_AGENTS: usize = 8;
-    const MAX_BYTES: usize = 1_024;
     let mut lines = Vec::new();
     let mut rendered_bytes = "  <subagents>\n  </subagents>\n".len();
     for path in paths {
@@ -928,7 +942,7 @@ pub(crate) fn format_agent_paths(paths: impl Iterator<Item = AgentPath>) -> Stri
         }
         let line = format!(r#"<agent name="{path}" />"#);
         let line_bytes = "    \n".len() + line.len();
-        if rendered_bytes + line_bytes <= MAX_BYTES {
+        if rendered_bytes + line_bytes <= MAX_SUBAGENT_ROSTER_BYTES {
             rendered_bytes += line_bytes;
             lines.push(line);
         }

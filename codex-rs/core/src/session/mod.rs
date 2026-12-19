@@ -5586,6 +5586,9 @@ impl Session {
                         standalone_items.push(fragment.render_fragment().into());
                     }
                     "developer" => developer_sections.push(fragment.render_fragment()),
+                    "user" if update.placement == Placement::Standalone => {
+                        standalone_items.push(fragment.into_boxed_response_item());
+                    }
                     "user" => contextual_user_sections.push(fragment.render_fragment()),
                     _ => {}
                 }
