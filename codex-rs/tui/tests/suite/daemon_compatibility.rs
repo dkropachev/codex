@@ -131,10 +131,9 @@ async fn incompatible_daemon_can_run_embedded_for_explicit_features() -> Result<
             .context("missing warning line")?;
         insta::assert_snapshot!(snapshot, warning);
         terminal.write_input(b"\x14")?;
-        // Submit the command as one paste event, not a partially buffered key burst.
-        terminal.write_input(b"\x1b[200~/status\x1b[201~")?;
-        terminal.wait_for_screen("/status")?;
-        terminal.write_input(b"\r")?;
+        terminal.wait_for_screen("f2 to view")?;
+        terminal.write_input(b"\x1b[200~/status\x1b[201~\r")?;
+        terminal.wait_for_screen("Session status")?;
         terminal.wait_for_screen("Model:")?;
         ensure!(!terminal.screen_contains("unix://"));
         // No one has accepted since the probe. Even a retry that immediately disconnected
