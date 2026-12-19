@@ -50,6 +50,8 @@ static POWERSHELL_VERSIONS: LazyLock<Mutex<BTreeMap<PathBuf, Option<String>>>> =
     LazyLock::new(Mutex::default);
 
 const ENVIRONMENT_CONTEXT_KIND: &str = "environments.environment_context";
+// Leave room within the item limit for the environment tags and the separately capped agent roster.
+const MAX_ENVIRONMENT_ROSTER_BYTES: usize = 8 * 1024;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum EnvironmentContextMode {
@@ -285,7 +287,10 @@ impl WorldStateSection for EnvironmentsState {
             PreviousSectionState::Absent | PreviousSectionState::Unknown => &empty,
         };
         let update = |body| WorldStateUpdate {
-            placement: Placement::Mergeable,
+            placement: match &body {
+                EnvironmentBody::Inline(_) => Placement::Mergeable,
+                EnvironmentBody::Roster(_) => Placement::Standalone,
+            },
             content: WorldStateUpdateContent::Environment(Box::new(RenderedEnvironments {
                 body,
                 subagents: self.subagents.clone(),
@@ -512,11 +517,27 @@ impl ContextualUserFragment for RenderedEnvironments {
 
 impl EnvironmentRoster {
     fn render(&self) -> String {
+        const OMITTED: &str = "<environments_omitted/>";
+        let limit = MAX_ENVIRONMENT_ROSTER_BYTES - OMITTED.len();
         let mut rendered = String::new();
+        let mut omitted = false;
         for id in &self.ids {
+            let start = rendered.len();
+            if id.len() > limit - start {
+                omitted = true;
+                continue;
+            }
             rendered.push_str("<environment id=\"");
             push_xml_escaped_text(&mut rendered, id);
             rendered.push_str("\"/>");
+            // Count the escaped XML and drop the whole entry to preserve selectable IDs.
+            if rendered.len() > limit {
+                rendered.truncate(start);
+                omitted = true;
+            }
+        }
+        if omitted {
+            rendered.push_str(OMITTED);
         }
         rendered
     }

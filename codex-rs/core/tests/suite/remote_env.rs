@@ -3190,6 +3190,68 @@ async fn deferred_executor_stays_pending_after_materialization() -> Result<()> {
     Ok(())
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn deferred_environment_roster_omits_ids_that_do_not_fit_after_escaping() -> Result<()> {
+    let server = start_mock_server().await;
+    let response = mount_sse_once(&server, sse(vec![ev_completed("answer")])).await;
+    let test = test_codex()
+        .with_config(|config| {
+            config.features.enable(Feature::DeferredExecutor).unwrap();
+            config
+                .features
+                .enable(Feature::DeferEnvironmentContext)
+                .unwrap();
+        })
+        .build_with_auto_env(&server)
+        .await?;
+    let environment_manager = test.thread_manager.environment_manager();
+    let provider = Arc::new(FailingNoiseConnectProvider::default());
+    let cwd = PathUri::from_abs_path(&test.config.cwd);
+    let mut requests = Vec::new();
+    for environment_id in ["&".repeat(2_048), "small<&".to_string()] {
+        environment_manager
+            .materialize_pending_noise_environment(environment_id.clone(), provider.clone())?;
+        requests.push(TurnEnvironmentRequest {
+            environment_id,
+            cwd: cwd.clone(),
+            workspace_roots: vec![cwd.clone()],
+            config: EnvironmentConfigState::FromThread,
+        });
+    }
+
+    test.codex
+        .start_or_steer_turn(
+            TurnInputRequest::user_input(vec![UserInput::Text {
+                text: "list my environments".into(),
+                text_elements: Vec::new(),
+            }])
+            .with_thread_settings(ThreadSettingsOverrides {
+                environments: Some(TurnEnvironmentRequests::new(
+                    test.config.cwd.clone(),
+                    requests,
+                )),
+                ..Default::default()
+            }),
+        )
+        .await?;
+    wait_for_event(&test.codex, |event| {
+        matches!(event, EventMsg::TurnComplete(_))
+    })
+    .await;
+
+    let context = response
+        .single_request()
+        .message_input_texts("user")
+        .into_iter()
+        .find(|text| text.starts_with("<environment_context>"))
+        .context("deferred environment roster should be model visible")?;
+    assert_eq!(
+        context,
+        r#"<environment_context><environment id="small&lt;&amp;"/><environments_omitted/></environment_context>"#
+    );
+    Ok(())
+}
+
 #[test_case(false, "multi_agent_v1", None; "v1")]
 #[test_case(true, "collaboration", None; "v2")]
 #[test_case(true, "collaboration", Some(&[REMOTE_ENVIRONMENT_ID]); "remote_only")]
