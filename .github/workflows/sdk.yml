@@ -35,7 +35,8 @@ jobs:
 
   sdks:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    # Leave time for the SDK tests after a cold V8 build.
+    timeout-minutes: 180
     environment:
       name: bazel
       deployment: false
@@ -72,6 +73,8 @@ jobs:
 
       - name: Build codex and the code-mode host with Bazel
         id: build_bazel
+        env:
+          BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
         shell: bash
         run: |
           set -euo pipefail

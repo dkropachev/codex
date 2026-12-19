@@ -17,7 +17,7 @@ fn scoped_permission_parts_require_complete_ordered_utf8_payloads() {
             "<permissions instructions>é🦀</permissions instructions>".into()
         )),
     );
-    assert_eq!(scoped_permissions(&[first.clone()]), None);
+    assert_eq!(scoped_permissions(std::slice::from_ref(&first)), None);
     assert_eq!(scoped_permissions(&[second.clone(), first.clone()]), None);
     let mut invalid = second;
     invalid["content"][0]["text"] = json!("truncated");
@@ -88,12 +88,15 @@ fn rejects_incomplete_framing_reordered_lengths_and_foreign_carriers() {
 fn logical_read_and_rebuilt_identity_have_distinct_contracts() {
     let mut first = part(/*ordinal*/ 1, "first");
     let literal = first["content"][0]["text"].as_str().unwrap().to_string();
-    assert_eq!(prefix(&[first.clone()]), (1, literal));
+    assert_eq!(prefix(std::slice::from_ref(&first)), (1, literal));
     first["id"] = json!("msg_00000000-0000-5000-8000-000000000001");
-    assert_eq!(rebuilt_prefix_len(&[first.clone()]), 1);
+    assert_eq!(rebuilt_prefix_len(std::slice::from_ref(&first)), 1);
     first["internal_chat_message_metadata_passthrough"] = json!({"content_item_kinds": ["model.base_instructions.part"], "turn_id": "turn", "create_time": 1});
-    assert_eq!(prefix(&[first.clone()]), (1, "first".to_string()));
-    assert_eq!(rebuilt_prefix_len(&[first.clone()]), 0);
+    assert_eq!(
+        prefix(std::slice::from_ref(&first)),
+        (1, "first".to_string())
+    );
+    assert_eq!(rebuilt_prefix_len(std::slice::from_ref(&first)), 0);
     first["internal_chat_message_metadata_passthrough"] = Value::Null;
     first["id"] = json!("msg_00000000-0000-7000-8000-000000000001");
     let tools =

@@ -1,6 +1,6 @@
 name: pre-release-ci
 
-# Run full native Linux validation when a PR opts in.
+# Validate Linux release builds and native Windows smoke tests when a PR opts in.
 on:
   workflow_dispatch:
     inputs:
@@ -50,6 +50,11 @@ jobs:
   sdk:
     if: ${{ (github.event_name == 'workflow_dispatch' && inputs.suite == 'full') || contains(github.event.pull_request.labels.*.name, 'pre-release-ci') }}
     uses: ./.github/workflows/sdk.yml
+    secrets: inherit
+
+  windows-smoke-tests:
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.suite == 'full') || contains(github.event.pull_request.labels.*.name, 'pre-release-ci') }}
+    uses: ./.github/workflows/windows-release-smoke.yml
     secrets: inherit
 
   hosted-runtime:
@@ -145,6 +150,7 @@ jobs:
       - codespell
       - repo-checks
       - sdk
+      - windows-smoke-tests
       - hosted-runtime
       - packages
     if: ${{ always() && ((github.event_name == 'workflow_dispatch' && inputs.suite == 'full') || contains(github.event.pull_request.labels.*.name, 'pre-release-ci')) }}

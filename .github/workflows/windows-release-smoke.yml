@@ -15,12 +15,15 @@ jobs:
         include:
           - runner: windows-2025
             target: x86_64-pc-windows-msvc
+            nextest_sha256: f4764e4f58c297b917364922b998c70b521a2fda271b0a7d141654a9800817d6
           - runner: windows-11-arm
             target: aarch64-pc-windows-msvc
+            nextest_sha256: 1e02ee45c8176b03b5dda6b355bf226060073b1d12b86f3f45b98c5b4e8a3a06
     defaults:
       run:
         working-directory: codex-rs
     env:
+      CARGO_BUILD_JOBS: "4"
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
     steps:
@@ -34,10 +37,16 @@ jobs:
         with:
           targets: ${{ matrix.target }}
 
-      - uses: taiki-e/install-action@44c6d64aa62cd779e873306675c7a58e86d6d532 # v2.62.49
-        with:
-          tool: nextest
-          version: 0.9.103
+      - name: Install nextest
+        shell: pwsh
+        working-directory: ${{ github.workspace }}
+        env:
+          NEXTEST_TARGET: ${{ matrix.target }}
+          NEXTEST_SHA256: ${{ matrix.nextest_sha256 }}
+        run: |
+          ./.github/scripts/install-windows-release-tool.ps1 `
+            -Url "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.103/cargo-nextest-0.9.103-$env:NEXTEST_TARGET.zip" `
+            -Sha256 $env:NEXTEST_SHA256 -Executable cargo-nextest.exe
 
       # The cache action accepts targets relative to workspace roots. Alias the
       # source onto the Dev Drive while retaining Cargo's existing target path.
@@ -63,7 +72,7 @@ jobs:
         run: |
           # These subprocess tests need a provisioned sandbox account with
           # PowerShell modules available to that account.
-          just test \
+          just test -j 4 --build-jobs 4 \
             -p codex-windows-sandbox \
             -p codex-protocol \
             -p codex-app-server-protocol \
@@ -72,7 +81,7 @@ jobs:
       - name: Test managed workflow lifecycle on Windows
         shell: bash
         run: |
-          just test -p codex-workflows \
+          just test -j 4 --build-jobs 4 -p codex-workflows \
             -E 'test(managed::store::) or test(managed::dependencies::bun::tests::materializes_private_configuration_and_isolated_directories)'
 
       - name: Check for a clean worktree

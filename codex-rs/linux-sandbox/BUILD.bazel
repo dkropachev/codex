@@ -21,10 +21,19 @@ config_setting(
     ],
 )
 
+config_setting(
+    name = "linux-aarch64",
+    constraint_values = [
+        "@platforms//cpu:aarch64",
+        "@platforms//os:linux",
+    ],
+)
+
 filegroup(
     name = "managed-tcp-test-data",
     testonly = True,
     srcs = select({
+        ":linux-aarch64": ["@managed_tcp_test_bubblewrap_noble_arm64//:usr/bin/bwrap"],
         ":linux-x86_64": ["@managed_tcp_test_bubblewrap_noble_amd64//:usr/bin/bwrap"],
         "//conditions:default": [],
     }),

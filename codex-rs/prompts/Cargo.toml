@@ -18,7 +18,6 @@ codex-collaboration-mode-templates = { workspace = true }
 codex-context-fragments = { workspace = true }
 codex-execpolicy-rules = { workspace = true }
 codex-git-utils = { workspace = true }
-codex-execpolicy = { workspace = true }
 codex-guardian-context = { workspace = true }
 codex-protocol = { workspace = true }
 codex-utils-absolute-path = { workspace = true }

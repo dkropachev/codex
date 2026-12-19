@@ -50,7 +50,8 @@ jobs:
     secrets: inherit
 
   clippy:
-    timeout-minutes: 30
+    # A cold runner can build V8 from source before reaching Rust.
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
@@ -90,10 +91,16 @@ jobs:
           echo "CODEX_COMPAT_RELEASES=$releases" >> "$GITHUB_ENV"
 
       - name: bazel build --config=clippy lint targets
+        env:
+          BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
         shell: bash
         run: |
+          # The Clippy aspect checks Rust binaries without linking each default
+          # output. The build and test jobs verify those outputs separately.
           bazel_clippy_args=(
             --config=clippy
+            --output_groups=clippy_checks
+            --keep_going
             --build_metadata=COMMIT_SHA=${GITHUB_SHA}
             --build_metadata=TAG_job=clippy
           )
@@ -135,15 +142,18 @@ jobs:
         uses: ./.github/actions/check-clean-worktree
 
   verify-release-build:
-    timeout-minutes: 30
+    # A cold runner can build V8 from source before reaching Rust.
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.native_linux_only && '["ubuntu-24.04"]' || '["ubuntu-24.04","macos-15"]') }}
+        os: [ubuntu-24.04]
+        partition: [core, tui, rest]
+        include: ${{ fromJSON(inputs.native_linux_only && '[]' || '[{"os":"macos-15","partition":"all"}]') }}
     env:
       RUST_TARGET: ${{ matrix.os == 'ubuntu-24.04' && 'x86_64-unknown-linux-gnu' || 'aarch64-apple-darwin' }}
     runs-on: ${{ matrix.os }}
-    name: Verify release build on ${{ matrix.os }}
+    name: Verify release build on ${{ matrix.os }} (${{ matrix.partition }})
     environment:
       name: bazel
       deployment: false
@@ -175,24 +185,29 @@ jobs:
           echo "CODEX_COMPAT_RELEASES=$releases" >> "$GITHUB_ENV"
 
       - name: bazel build verify-release-build targets
+        env:
+          BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+          PARTITION: ${{ matrix.partition }}
         shell: bash
         run: |
           # This job exists to compile Rust code behind
           # `cfg(not(debug_assertions))` so PR CI catches failures that would
-          # otherwise show up only in a release build. We do not need the full
-          # optimizer and debug-info work that normally comes with a release
-          # build to get that signal, so keep Bazel in `fastbuild` and disable
-          # Rust debug assertions explicitly.
+          # otherwise show up only in a release build. Keep Bazel in
+          # `fastbuild` and disable Rust debug assertions explicitly. Omit
+          # Rust debug info to keep the linked test binaries within the
+          # hosted runner's disk budget.
           bazel_build_args=(
             --compilation_mode=fastbuild
             --@rules_rust//rust/settings:extra_rustc_flag=-Cdebug-assertions=no
+            --@rules_rust//rust/settings:extra_rustc_flag=-Cdebuginfo=0
             --@rules_rust//rust/settings:extra_exec_rustc_flag=-Cdebug-assertions=no
+            --@rules_rust//rust/settings:extra_exec_rustc_flag=-Cdebuginfo=0
             --build_metadata=COMMIT_SHA=${GITHUB_SHA}
             --build_metadata=TAG_job=verify-release-build
             --build_metadata=TAG_rust_debug_assertions=off
           )
 
-          bazel_target_lines="$(bash ./scripts/list-bazel-release-targets.sh)"
+          bazel_target_lines="$(bash ./scripts/list-bazel-release-targets.sh "$PARTITION")"
           bazel_targets=()
           while IFS= read -r target; do
             bazel_targets+=("${target}")
@@ -205,8 +220,15 @@ jobs:
             -- \
             "${bazel_targets[@]}"
 
+      - name: Report disk usage after build failure
+        if: failure() && runner.os == 'Linux'
+        shell: bash
+        run: df -h "${BAZEL_OUTPUT_BASE:-$GITHUB_WORKSPACE}"
+
       - name: Verify Bazel builds bwrap
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && matrix.partition == 'rest'
+        env:
+          BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
         shell: bash
         run: |
           ./.github/scripts/run-bazel-ci.sh \
@@ -224,7 +246,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
-          name: bazel-execution-logs-verify-release-build-${{ env.RUST_TARGET }}
+          name: bazel-execution-logs-verify-release-build-${{ env.RUST_TARGET }}-${{ matrix.partition }}
           path: ${{ runner.temp }}/bazel-execution-logs
           if-no-files-found: ignore
 

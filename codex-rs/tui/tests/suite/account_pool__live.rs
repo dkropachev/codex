@@ -81,10 +81,12 @@ async fn account_pool_status_renders_in_live_tui() -> Result<()> {
     .await?;
     writer.send(b"\r".to_vec()).await?;
     wait_for_screen(&mut output_rx, &mut screen, "status overview", |contents| {
-        contents.contains("Session status")
+        contents.contains("Session status") && contents.contains("h/→ tabs")
     })
     .await?;
-    writer.send(b"\x1b[D".to_vec()).await?;
+    // Startup can drain terminal input for up to a second after drawing a modal.
+    tokio::time::sleep(Duration::from_secs(/*secs*/ 2)).await;
+    writer.send(b"h".to_vec()).await?;
 
     wait_for_screen(
         &mut output_rx,
@@ -181,6 +183,8 @@ chatgpt_base_url = "{server_uri}"
 suppress_unstable_features_warning = true
 notice.model_migrations."gpt-5.6-terra" = "gpt-6-sol"
 approval_policy = "never"
+tui.disable_paste_burst = true
+tui.keymap.list.move_left = "h"
 
 [model_providers.mock_provider]
 name = "Mock provider for test"

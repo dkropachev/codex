@@ -83,7 +83,7 @@ jobs:
   test:
     name: Bazel tests on ${{ inputs.target }} (${{ inputs.test_partition }})
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 120
+    timeout-minutes: ${{ inputs.test_suite == 'full' && 180 || 120 }}
     environment:
       name: bazel
       deployment: false

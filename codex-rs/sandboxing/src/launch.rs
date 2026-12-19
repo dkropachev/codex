@@ -312,10 +312,7 @@ impl PreparedLaunchPolicy {
             });
         };
         let cwd = native_path(policy_cwd, "sandbox policy cwd")?;
-        let workspace_roots = roots
-            .iter()
-            .map(|root| native_path(root, "sandbox workspace root"))
-            .collect::<io::Result<Vec<_>>>()?;
+        let workspace_roots = native_workspace_roots(roots)?;
         let (file_system, network) = permissions.to_runtime_permissions();
         for entry in &file_system.entries {
             if let FileSystemPath::Path { path } = &entry.path {
@@ -374,6 +371,13 @@ impl PreparedLaunchPolicy {
             workspace_roots,
         })
     }
+}
+
+pub(super) fn native_workspace_roots(roots: &[PathUri]) -> io::Result<Vec<AbsolutePathBuf>> {
+    roots
+        .iter()
+        .map(|root| native_path(root, "sandbox workspace root"))
+        .collect()
 }
 
 fn native_path(path: &PathUri, field: &str) -> io::Result<AbsolutePathBuf> {
