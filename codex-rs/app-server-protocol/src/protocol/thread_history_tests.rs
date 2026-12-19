@@ -335,6 +335,7 @@ fn review_mode_events_replay_persisted_ids_and_finding_count() {
             review_output: Some(review_output),
         }),
         EventMsg::TurnComplete(TurnCompleteEvent {
+            client_turn_id: None,
             root_turn_id: None,
             turn_id: "turn-1".into(),
             started_at: None,
@@ -432,6 +433,7 @@ fn review_mode_items_replay_without_turn_started() {
             &ThreadItemPayload::ExitedReviewMode {
                 id: "exited-review".into(),
                 review: REVIEW_FALLBACK_MESSAGE.into(),
+                finding_count: 0,
             },
         ]
     );

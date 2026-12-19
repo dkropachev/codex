@@ -1089,7 +1089,12 @@ async fn worker_skips_existing_compressed_archived_rollouts() -> anyhow::Result<
 #[tokio::test]
 async fn worker_skips_when_fresh_run_marker_exists() -> anyhow::Result<()> {
     let home = TempDir::new()?;
-    worker::run(home.path().to_path_buf(), Startup, RolloutCompressionMode::Standalone).await?;
+    worker::run(
+        home.path().to_path_buf(),
+        Startup,
+        RolloutCompressionMode::Standalone,
+    )
+    .await?;
 
     let uuid = Uuid::from_u128(11);
     let thread_id = ThreadId::from_string(&uuid.to_string())?;
@@ -1107,14 +1112,24 @@ async fn worker_skips_when_fresh_run_marker_exists() -> anyhow::Result<()> {
             .set_modified(time)
     };
     set_marker_time(cutoff + margin)?;
-    worker::run(home.path().to_path_buf(), RolloutCompressionTrigger::Rpc, RolloutCompressionMode::Standalone).await?;
+    worker::run(
+        home.path().to_path_buf(),
+        RolloutCompressionTrigger::Rpc,
+        RolloutCompressionMode::Standalone,
+    )
+    .await?;
     assert!(rollout_path.exists());
     assert!(!compressed_rollout_path(&rollout_path).exists());
 
     set_marker_time(cutoff - margin)?;
     let pending = marker.with_extension("pending");
     fs::write(&pending, "interrupted marker write")?;
-    worker::run(home.path().to_path_buf(), Startup, RolloutCompressionMode::Standalone).await?;
+    worker::run(
+        home.path().to_path_buf(),
+        Startup,
+        RolloutCompressionMode::Standalone,
+    )
+    .await?;
     assert!(compressed_rollout_path(&rollout_path).exists());
     assert!(fs::metadata(marker)?.modified()? > cutoff);
     assert!(!pending.exists());
@@ -1135,7 +1150,11 @@ async fn worker_interrupted_before_completion_allows_immediate_retry() -> anyhow
     let publication = crate::WriterLockCoordinator::new(home.path())
         .try_acquire_for_publication(thread_id)?
         .expect("hold publication until the worker is cancelled");
-    let pass = tokio::spawn(worker::run(home.path().to_path_buf(), Startup, RolloutCompressionMode::Standalone));
+    let pass = tokio::spawn(worker::run(
+        home.path().to_path_buf(),
+        Startup,
+        RolloutCompressionMode::Standalone,
+    ));
     let partial = 'wait: loop {
         assert!(
             !pass.is_finished(),
@@ -1163,7 +1182,12 @@ async fn worker_interrupted_before_completion_allows_immediate_retry() -> anyhow
     fs::write(&partial, "interrupted output")?;
     let legacy = path.with_file_name("rollout-compress-abc123.tmp");
     fs::write(&legacy, "possibly still in use")?;
-    worker::run(home.path().to_path_buf(), RolloutCompressionTrigger::Rpc, RolloutCompressionMode::Standalone).await?;
+    worker::run(
+        home.path().to_path_buf(),
+        RolloutCompressionTrigger::Rpc,
+        RolloutCompressionMode::Standalone,
+    )
+    .await?;
     assert!(marker.exists());
     assert!(!partial.exists());
     assert!(legacy.exists());

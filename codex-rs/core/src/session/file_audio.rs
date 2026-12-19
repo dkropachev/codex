@@ -145,7 +145,9 @@ pub(super) async fn prepare_new_item(
             TruncationPolicy::Tokens(repair_limit),
         );
     }
-    metadata.tool_audio_tokens = Some(admitted.iter().fold(0_usize, |total, (_, charge, _)| total.saturating_add(*charge)));
+    metadata.tool_audio_tokens = Some(admitted.iter().fold(0_usize, |total, (_, charge, _)| {
+        total.saturating_add(*charge)
+    }));
     let mut recordings = Vec::new();
     let mut content = Vec::with_capacity(admitted.len());
     for (part, _, prepared) in admitted {
