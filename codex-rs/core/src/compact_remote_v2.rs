@@ -26,6 +26,7 @@ use crate::compaction_checkpoint::CompactedHistoryMetadata;
 use crate::context::world_state::ActiveInputContext;
 use crate::context::world_state::WorldState;
 use crate::context_manager::MAX_MODEL_CONTEXT_ITEM_TOKENS;
+use crate::context_manager::estimate_annotated_item_token_count;
 use crate::context_manager::estimate_item_token_count;
 use crate::context_manager::estimate_item_token_count_with_audio;
 use crate::hook_runtime::PostCompactHookOutcome;
@@ -92,6 +93,7 @@ use installation::run_compaction;
 
 #[path = "compact_remote_v2_media.rs"]
 mod media;
+pub(crate) use media::media_range;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum RetainedImageBudget {
@@ -100,9 +102,6 @@ enum RetainedImageBudget {
 }
 
 pub(crate) const RETAINED_MESSAGE_TOKEN_BUDGET: usize = 64_000;
-// Compact attempts can run much longer than normal turns, so keep the per-transport
-// retry budget smaller than the general Responses stream retry budget.
-const MAX_REMOTE_COMPACTION_V2_STREAM_RETRIES: u64 = 2;
 
 #[derive(Clone, Copy)]
 enum CompactionRequestKind<'a> {
@@ -114,7 +113,7 @@ enum CompactionRequestKind<'a> {
 }
 
 enum CompactionRequestTransport<'a> {
-    Foreground(&'a mut ModelClientSession),
+    Foreground(&'a mut ModelClientSession, CompactionPhase),
     Background(Box<ResponsesRoutingSnapshot>),
 }
 
@@ -321,7 +320,7 @@ async fn run_remote_compaction_request_v2(
     submitted_audio: Option<&crate::context_manager::rejected_audio::SubmittedFileAudio>,
 ) -> CodexResult<RemoteCompactionV2Output> {
     let turn_context = &step_context.turn;
-    let client_session = match transport {
+    let (client_session, phase) = match transport {
         CompactionRequestTransport::Background(routing_snapshot) => {
             let settings = &step_context.settings;
             let cancellation = crate::session::async_compaction::shutdown_cancellation(sess).await;
@@ -364,14 +363,9 @@ async fn run_remote_compaction_request_v2(
             )
             .await;
         }
-        CompactionRequestTransport::Foreground(client_session) => client_session,
+        CompactionRequestTransport::Foreground(client_session, phase) => (client_session, *phase),
     };
     let settings = &turn_context.initial_settings;
-    let max_retries = turn_context
-        .provider
-        .info()
-        .stream_max_retries()
-        .min(MAX_REMOTE_COMPACTION_V2_STREAM_RETRIES);
     let mut retry_state = ResponsesStreamRetryState::default();
     let cancellation = &step_context.turn_cancellation;
     let interrupt_request = cancellation.child_token();
@@ -435,14 +429,14 @@ async fn run_remote_compaction_request_v2(
             Err(err) => {
                 handle_response_stream_error(
                     &mut retry_state,
-                    max_retries,
                     err,
                     client_session,
                     sess,
                     step_context,
-                    ResponsesStreamRequest::RemoteCompactionV2,
+                    ResponsesStreamRequest::RemoteCompactionV2(phase),
                 )
-                .await?;
+                .or_cancel(cancellation)
+                .await??;
             }
         }
     }
@@ -805,7 +799,7 @@ fn select_retained_items(
         }
         let Some(remaining_pin_budget) =
             group.items().try_fold(pinned_remaining, |available, item| {
-                let tokens = estimate_item_token_count_with_audio(&item.item, audio_durations);
+                let tokens = estimate_annotated_item_token_count(item, audio_durations);
                 let (extra_bytes, extra_tokens) = match &item.item {
                     ResponseItem::Reasoning {
                         encrypted_content, ..
@@ -875,19 +869,15 @@ fn select_retained_items(
         // modality still defines its own grouping and token cost in `media`.
         let requires_media_boundary_truncation = has_budgeted_image || has_file_audio;
         let notice_tokens = group.attached_notice.map_or(0, |notice| {
-            retained_message_token_count(
-                &notice.item,
-                RetainedImageBudget::Disabled,
-                audio_durations,
-            )
-            .max(1)
+            retained_message_token_count(notice, RetainedImageBudget::Disabled, audio_durations)
+                .max(1)
         });
         // Feature-retained client items pay for their media.
         let content_tokens =
-            retained_message_token_count(&group.source.item, image_budget, audio_durations);
+            retained_message_token_count(group.source, image_budget, audio_durations);
         let source_tokens = if charge_full_item {
-            usize::try_from(estimate_item_token_count_with_audio(
-                &group.source.item,
+            usize::try_from(estimate_annotated_item_token_count(
+                group.source,
                 audio_durations,
             ))
             .unwrap_or(usize::MAX)
@@ -900,8 +890,8 @@ fn select_retained_items(
             source_tokens.saturating_add(notice_tokens)
         };
         let exceeds_item_budget = (charge_images || is_retained_tool_output(group.source))
-            && usize::try_from(estimate_item_token_count_with_audio(
-                &group.source.item,
+            && usize::try_from(estimate_annotated_item_token_count(
+                group.source,
                 audio_durations,
             ))
             .unwrap_or(usize::MAX)
@@ -989,7 +979,7 @@ fn select_retained_items(
                 .unwrap_or(usize::MAX);
                 if item_tokens > MAX_MODEL_CONTEXT_ITEM_TOKENS {
                     let retained_content_tokens = retained_message_token_count(
-                        &truncated_item.item,
+                        &truncated_item,
                         image_budget,
                         audio_durations,
                     );
@@ -1026,8 +1016,7 @@ fn select_retained_items(
                 ))
                 .unwrap_or(usize::MAX)
             } else {
-                retained_message_token_count(&truncated_item.item, image_budget, audio_durations)
-                    .max(1)
+                retained_message_token_count(&truncated_item, image_budget, audio_durations).max(1)
             };
             let retained_tokens = retained_source_tokens.saturating_add(if retain_notice {
                 notice_tokens
@@ -1054,12 +1043,12 @@ fn select_retained_items(
 }
 
 fn retained_message_token_count(
-    item: &ResponseItem,
+    item: &ResponseItemEnvelope,
     image_budget: RetainedImageBudget,
     audio_durations: &FileAudioDurations,
 ) -> usize {
-    let ResponseItem::Message { content, .. } = item else {
-        return usize::try_from(estimate_item_token_count_with_audio(item, audio_durations))
+    let ResponseItem::Message { content, .. } = &item.item else {
+        return usize::try_from(estimate_annotated_item_token_count(item, audio_durations))
             .unwrap_or(usize::MAX);
     };
 

@@ -1198,7 +1198,14 @@ impl AccountRequestProcessor {
                     }
                 }
                 None => GetAuthStatusResponse {
-                    auth_method: None,
+                    // A status-only caller can distinguish missing login from exhausted quota.
+                    auth_method: if !include_token && !do_refresh {
+                        self.auth_manager
+                            .stored_account_pool_auth_mode()
+                            .map(auth_mode_to_api)
+                    } else {
+                        None
+                    },
                     auth_token: None,
                     requires_openai_auth: Some(true),
                 },
@@ -1655,9 +1662,13 @@ pub(crate) async fn logout_configured_account(
     // process can commit after deletion but before the account is removed.
     let enterprise_guard =
         if let Some((credential_name, issuer, keyring_backend)) = enterprise_grant {
-            EnterpriseOAuthCredentialGuard::acquire(&credential_name, &issuer, keyring_backend)
-                .await
-                .map(Some)
+            EnterpriseOAuthCredentialGuard::acquire_for_logout(
+                &credential_name,
+                &issuer,
+                config.mcp_oauth_credentials_store_mode,
+                keyring_backend,
+            )
+            .await
         } else {
             Ok(None)
         };

@@ -1,6 +1,5 @@
 ---
 source: core/tests/suite/scenarios.rs
-assertion_line: 2635
 expression: "context_snapshot::format_request_history_snapshot(\"Astra checks a Settings release using direct collaboration and Code Mode tools.\",\n&mock.requests(),\n&ContextSnapshotOptions::default().include_request_settings(),)"
 ---
 Scenario: Astra checks a Settings release using direct collaboration and Code Mode tools.
@@ -17,15 +16,15 @@ Settings:
   text: {"verbosity":"low"}
   tool_choice: "auto"
 -- request 1 (turn) --
-00:additional_tools/developer (3; hash=fe64cc98b092fa85):
-        - namespace/functions; hash=ce8c7f61faec6d3b
+00:additional_tools/developer (3; hash=57c14aa6d17395df):
+        - namespace/functions; hash=db5c2dd1b5ee5672
           - custom/exec
           - function/wait
-          - function/request_user_input
           - function/request_user_input_async
+          - function/list_agent_models
         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
           - function/sleep
-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=18d852645a049031
+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=66e526609d81a88e
           - function/followup_task
           - function/interrupt_agent
           - function/list_agents
@@ -89,11 +88,12 @@ Settings:
 04:message/developer[2]:
     [01] <permissions instructions>
         Filesystem sandboxing defines which files can be read or written. `sandbox_mode` is `danger-full-access`...ll commands are permitted. Network access is enabled. [hash=c134061cebb94a1b]
-        Approval policy is currently never. Do not provide the `sandbox_permissions` for any reason, commands will be rejected.
+        Approval policy is currently never.
         </permissions instructions>
     [02] <tools>
         Deferred tool namespaces:
         - mcp__rmcp: Use these tools to exercise the rmcp test server.
+        - message_user: Ask the user questions.
         </tools>
 05:message/developer:
     <multi_agent_role>You are `/root`, the primary agent in a team of agents collaborating to fulfill the user's goals.

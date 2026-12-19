@@ -1,6 +1,5 @@
 ---
 source: core/tests/suite/scenarios_model_instructions.rs
-assertion_line: 211
 expression: "context_snapshot::format_request_history_snapshot(\"A same-model catalog refresh appends replacement instructions once without changing tools or the prefix. Compaction starts a new window with the latest base.\",\n&mock.requests(),\n&ContextSnapshotOptions::default().include_request_settings(),)"
 ---
 Scenario: A same-model catalog refresh appends replacement instructions once without changing tools or the prefix. Compaction starts a new window with the latest base.
@@ -17,13 +16,15 @@ Settings:
   stream_options: {"reasoning_summary_delivery":"sequential_cutoff"}
   tool_choice: "auto"
 -- request 1 (turn) --
-00:additional_tools/developer (2; hash=21a44f12d7d9961b):
-        - namespace/functions; hash=913d108d0b28d74c
+00:additional_tools/developer (3; hash=e361d2d8126f0250):
+        - namespace/functions; hash=0bb7e4ba75c9e8bf
           - function/exec_command
           - function/write_stdin
-          - function/request_user_input
           - function/view_image
-        - namespace/multi_agent_v1: Tools for spawning and managing sub-agents.; hash=f634500d776c20c6
+          - function/list_agent_models
+        - namespace/message_user: Ask the user questions.; hash=78bf911cfc6a220d
+          - function/request_user_input
+        - namespace/multi_agent_v1: Tools for spawning and managing sub-agents.; hash=99bde50fedd0bbb2
           - function/close_agent
           - function/resume_agent
           - function/send_input
@@ -34,7 +35,7 @@ Settings:
 02:message/developer:
     <permissions instructions>
     Filesystem sandboxing defines which files can be read or written. `sandbox_mode` is `danger-full-access`...ll commands are permitted. Network access is enabled. [hash=c134061cebb94a1b]
-    Approval policy is currently never. Do not provide the `sandbox_permissions` for any reason, commands will be rejected.
+    Approval policy is currently never.
     </permissions instructions>
 03:message/user:
     <environment_context>
@@ -64,13 +65,15 @@ Settings:
 ## Window 2 (after request 4: input diverged at item 01)
 Settings: same as window 1
 -- request 5 (turn) --
-00:additional_tools/developer (2; hash=21a44f12d7d9961b):
-        - namespace/functions; hash=913d108d0b28d74c
+00:additional_tools/developer (3; hash=e361d2d8126f0250):
+        - namespace/functions; hash=0bb7e4ba75c9e8bf
           - function/exec_command
           - function/write_stdin
-          - function/request_user_input
           - function/view_image
-        - namespace/multi_agent_v1: Tools for spawning and managing sub-agents.; hash=f634500d776c20c6
+          - function/list_agent_models
+        - namespace/message_user: Ask the user questions.; hash=78bf911cfc6a220d
+          - function/request_user_input
+        - namespace/multi_agent_v1: Tools for spawning and managing sub-agents.; hash=99bde50fedd0bbb2
           - function/close_agent
           - function/resume_agent
           - function/send_input
@@ -85,7 +88,7 @@ Settings: same as window 1
 04:message/developer:
     <permissions instructions>
     Filesystem sandboxing defines which files can be read or written. `sandbox_mode` is `danger-full-access`...ll commands are permitted. Network access is enabled. [hash=c134061cebb94a1b]
-    Approval policy is currently never. Do not provide the `sandbox_permissions` for any reason, commands will be rejected.
+    Approval policy is currently never.
     </permissions instructions>
 05:message/user:
     <environment_context>

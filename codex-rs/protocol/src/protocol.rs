@@ -60,8 +60,6 @@ use crate::openai_models::ReasoningEffort as ReasoningEffortConfig;
 use crate::parse_command::ParsedCommand;
 use crate::plan_tool::UpdatePlanArgs;
 use crate::request_permissions::RequestPermissionsEvent;
-use crate::request_permissions::RequestPermissionsResponse;
-use crate::request_user_input::RequestUserInputResponse;
 use crate::response_item_id::OptionalWireItemId;
 use crate::turn_input::CompactionSource;
 use crate::turn_input::CyberAccessProgram;
@@ -867,24 +865,6 @@ pub enum Op {
         meta: Option<Value>,
     },
 
-    /// Resolve a request_user_input tool call.
-    #[debug("UserInputAnswer {{ id: {id:?} }}")]
-    UserInputAnswer {
-        /// Turn id for the in-flight request.
-        id: String,
-        /// User-provided answers.
-        response: RequestUserInputResponse,
-    },
-
-    /// Resolve a request_permissions tool call.
-    #[debug("RequestPermissionsResponse {{ id: {id:?}, scope: {:?}, strict_auto_review: {} }}", response.scope, response.strict_auto_review)]
-    RequestPermissionsResponse {
-        /// Call id for the in-flight request.
-        id: String,
-        /// User-granted permissions.
-        response: RequestPermissionsResponse,
-    },
-
     /// Resolve a dynamic tool call request.
     #[debug("DynamicToolResponse {{ id: {id:?}, success: {} }}", response.success)]
     DynamicToolResponse {
@@ -1166,8 +1146,6 @@ impl Op {
             Self::ExecApproval { .. } => "exec_approval",
             Self::PatchApproval { .. } | Self::CancelPatchApproval { .. } => "patch_approval",
             Self::ResolveElicitation { .. } => "resolve_elicitation",
-            Self::UserInputAnswer { .. } => "user_input_answer",
-            Self::RequestPermissionsResponse { .. } => "request_permissions_response",
             Self::DynamicToolResponse { .. } | Self::DynamicToolResult { .. } => {
                 "dynamic_tool_response"
             }
@@ -1708,6 +1686,14 @@ pub enum EventMsg {
     #[ts(skip)]
     NetworkApprovalResolved {
         approval_id: String,
+    },
+
+    /// Live client diagnostic. It belongs to the requesting turn and does not fail it.
+    #[serde(skip)]
+    #[schemars(skip)]
+    #[ts(skip)]
+    PermissionReplyError {
+        message: String,
     },
 
     RequestPermissions(RequestPermissionsEvent),
@@ -2515,6 +2501,10 @@ pub struct TurnCompleteEvent {
     #[ts(optional)]
     pub root_turn_id: Option<String>,
     pub turn_id: String,
+    /// Opaque identifier supplied by the caller when starting this turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub client_turn_id: Option<String>,
     pub last_agent_message: Option<String>,
     /// Terminal error details when the turn completed unsuccessfully.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2546,6 +2536,10 @@ pub struct TurnStartedEvent {
     #[ts(optional)]
     pub turn_attribution: Option<crate::turn_input::TurnAttribution>,
     pub turn_id: String,
+    /// Opaque identifier supplied by the caller when starting this turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub client_turn_id: Option<String>,
     /// ID of the originating turn in the root thread; equals `turn_id` for root turns.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -2584,6 +2578,9 @@ pub struct SpawnServiceTierOverride {
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, JsonSchema, TS)]
 pub struct ThreadSettingsSnapshot {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub spawn_environment_ids: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub spawn_service_tier_override: Option<SpawnServiceTierOverride>,
@@ -4842,6 +4839,10 @@ pub struct TurnAbortedEvent {
     #[ts(optional)]
     pub root_turn_id: Option<String>,
     pub turn_id: Option<String>,
+    /// Opaque identifier supplied by the caller when starting this turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub client_turn_id: Option<String>,
     pub reason: TurnAbortReason,
     /// Optional error describing why the turn was interrupted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5246,6 +5247,7 @@ mod tests {
                                 name: "lookup_ticket".to_string(),
                                 description: "Look up a ticket".to_string(),
                                 input_schema: json!({"type": "object", "properties": {}}),
+                                output_schema: None,
                                 defer_loading: true,
                             },
                         ),
@@ -5254,6 +5256,7 @@ mod tests {
                                 name: "update_ticket".to_string(),
                                 description: "Update a ticket".to_string(),
                                 input_schema: json!({"type": "object", "properties": {}}),
+                                output_schema: None,
                                 defer_loading: false,
                             },
                         ),
@@ -6695,6 +6698,20 @@ mod tests {
     }
 
     #[test]
+    fn turn_complete_event_deserializes_without_client_turn_id() -> Result<()> {
+        let event: EventMsg = serde_json::from_value(json!({
+            "type": "task_complete",
+            "turn_id": "turn-1",
+        }))?;
+        let EventMsg::TurnComplete(event) = event else {
+            panic!("expected turn complete event");
+        };
+        assert_eq!(event.turn_id, "turn-1");
+        assert_eq!(event.client_turn_id, None);
+        Ok(())
+    }
+
+    #[test]
     fn turn_aborted_event_deserializes_without_turn_id() -> Result<()> {
         let event: EventMsg = serde_json::from_value(json!({
             "type": "turn_aborted",
@@ -6705,10 +6722,11 @@ mod tests {
             EventMsg::TurnAborted(TurnAbortedEvent {
                 turn_id,
                 root_turn_id,
+                client_turn_id,
                 reason,
                 ..
             }) => {
-                assert_eq!((turn_id, root_turn_id), (None, None));
+                assert_eq!((turn_id, root_turn_id, client_turn_id), (None, None, None));
                 assert_eq!(reason, TurnAbortReason::Interrupted);
             }
             _ => panic!("expected turn_aborted event"),

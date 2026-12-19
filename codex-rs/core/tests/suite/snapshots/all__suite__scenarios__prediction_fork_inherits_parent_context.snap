@@ -1,6 +1,5 @@
 ---
 source: core/tests/suite/scenarios.rs
-assertion_line: 3481
 expression: "context_snapshot::format_request_history_snapshot(\"A parent pins high request effort, then selects low. Its ephemeral prediction fork inherits the context and baseline, then selects medium on its first turn. Continuing the parent at medium produces the same request.\",\n&requests, &ContextSnapshotOptions::default().include_request_settings(),)"
 ---
 Scenario: A parent pins high request effort, then selects low. Its ephemeral prediction fork inherits the context and baseline, then selects medium on its first turn. Continuing the parent at medium produces the same request.
@@ -17,13 +16,13 @@ Settings:
   text: {"verbosity":"low"}
   tool_choice: "auto"
 -- request 1 (turn) --
-00:additional_tools/developer (2; hash=35586819c6784a3d):
-        - namespace/functions; hash=b5fa9ba776ed5999
+00:additional_tools/developer (2; hash=b44756f2b8b84f6a):
+        - namespace/functions; hash=d4e82db084513a6a
           - function/exec_command
           - function/write_stdin
-          - function/request_user_input
           - custom/apply_patch
           - function/view_image
+          - function/list_agent_models
         - tool_search: # Tool discovery  Searches over deferred tool metadata with BM25 and exposes matching tools for t...; args=[limit, query]; hash=b573ed69c0b0e6c7
 01:message/developer:
     Base instructions, part 1. Concatenate consecutive payloads without separators to obtain the complete instructions.
@@ -99,6 +98,7 @@ Settings:
         </permissions instructions>
     [02] <tools>
         Deferred tool namespaces:
+        - message_user: Ask the user questions.
         - multi_agent_v1: Tools for spawning and managing sub-agents.
         </tools>
 05:message/user:
@@ -130,13 +130,13 @@ Settings:
 ## Window 2 (after request 3: input repeated)
 Settings: same as window 1
 -- request 4 (turn) --
-00:additional_tools/developer (2; hash=35586819c6784a3d):
-        - namespace/functions; hash=b5fa9ba776ed5999
+00:additional_tools/developer (2; hash=b44756f2b8b84f6a):
+        - namespace/functions; hash=d4e82db084513a6a
           - function/exec_command
           - function/write_stdin
-          - function/request_user_input
           - custom/apply_patch
           - function/view_image
+          - function/list_agent_models
         - tool_search: # Tool discovery  Searches over deferred tool metadata with BM25 and exposes matching tools for t...; args=[limit, query]; hash=b573ed69c0b0e6c7
 01:message/developer:
     Base instructions, part 1. Concatenate consecutive payloads without separators to obtain the complete instructions.
@@ -212,6 +212,7 @@ Settings: same as window 1
         </permissions instructions>
     [02] <tools>
         Deferred tool namespaces:
+        - message_user: Ask the user questions.
         - multi_agent_v1: Tools for spawning and managing sub-agents.
         </tools>
 05:message/user:

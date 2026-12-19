@@ -317,7 +317,7 @@ impl App {
             .await
         {
             if self.current_displayed_thread_id() == Some(source_thread_id)
-                && self.active_thread_id == Some(source_thread_id)
+                && self.active_thread_id() == Some(source_thread_id)
             {
                 self.chat_widget.add_error_message(format!(
                     "Failed to attach the fresh handoff thread: {error}. The source thread remains resumable."

@@ -243,6 +243,7 @@ fn started(turn_id: &str) -> RolloutItem {
     RolloutItem::EventMsg(EventMsg::TurnStarted(TurnStartedEvent {
         turn_attribution: None,
         turn_id: turn_id.to_string(),
+        client_turn_id: None,
         root_turn_id: None,
         trace_id: None,
         started_at: Some(1_735_905_600),
@@ -272,6 +273,7 @@ fn completed(turn_id: &str) -> RolloutItem {
     RolloutItem::EventMsg(EventMsg::TurnComplete(TurnCompleteEvent {
         root_turn_id: None,
         turn_id: turn_id.to_string(),
+        client_turn_id: None,
         last_agent_message: None,
         error: None,
         started_at: Some(1_735_905_600),
@@ -543,6 +545,7 @@ async fn migration_preserves_review_lifecycle_and_messages() {
             user_message("ordinary repeated prompt"),
             RolloutItem::EventMsg(EventMsg::TurnAborted(TurnAbortedEvent {
                 root_turn_id: None,
+                client_turn_id: None,
                 turn_id: Some("ordinary-interrupted".to_string()),
                 reason: TurnAbortReason::Interrupted,
                 error: None,
@@ -879,7 +882,8 @@ async fn migration_preserves_image_generation_input_observations() {
         saved_path: None,
         input_images: vec![ImageGenerationInputImage {
             path: AbsolutePathBuf::from_absolute_path(home.path().join("reference.png"))
-                .expect("absolute input path"),
+                .expect("absolute input path")
+                .into(),
             sha256: "ab".repeat(32),
         }],
         imagegen_request_id: None,

@@ -201,7 +201,7 @@ fn image_notice_is_retained_only_when_all_source_images_survive() {
     let notice = resize_notice(/*image_count*/ 2);
     let retained_source = unknown_annotated_message(vec![image(), text("keep")]);
     let boundary_budget = retained_message_token_count(
-        &notice,
+        &ResponseItemEnvelope::new(notice.clone()),
         RetainedImageBudget::Disabled,
         &FileAudioDurations::default(),
     )

@@ -132,6 +132,7 @@ async fn fresh_child_inherits_tools_when_reservation_evicts_idle_parent() {
         name: "client_echo".into(),
         description: "Echo the supplied message through the client.".into(),
         input_schema: json!({"type":"object", "properties":{"message":{"type":"string"}}, "required":["message"], "additionalProperties":false}),
+        output_schema: None,
         defer_loading: false,
     };
     let tools = vec![

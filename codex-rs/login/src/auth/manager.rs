@@ -2781,6 +2781,11 @@ impl AuthManager {
         self.inner.read().ok().and_then(|c| c.auth.clone())
     }
 
+    /// Reports a stored pool sign-in without checking model quota or selecting an account.
+    pub fn stored_account_pool_auth_mode(&self) -> Option<AuthMode> {
+        self.account_pool.as_ref()?.stored_auth_mode()
+    }
+
     /// Current revisions if the selected credential still belongs to this manager's source.
     pub fn auth_change_state_for(&self, expected: &CodexAuth) -> Option<AuthChangeState> {
         let cached = self.inner.read().ok()?;

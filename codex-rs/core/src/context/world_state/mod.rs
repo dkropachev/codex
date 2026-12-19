@@ -56,14 +56,19 @@ pub(crate) use command_sessions::CommandSessionStatus;
 pub(crate) use command_sessions::CommandSessionsState;
 pub(crate) use compact_permissions::CompactPermissionsState;
 pub(crate) use context_window_guidance::ContextWindowGuidanceState;
+pub(crate) use environment::EnvironmentContextMode;
+pub(crate) use environment::EnvironmentInfo;
+pub(crate) use environment::EnvironmentState;
 pub(crate) use environment::EnvironmentsState;
 use environment::RenderedEnvironments;
 pub(crate) use environment::format_agent_paths;
+pub(crate) use environment::network_from_turn_context;
 pub(crate) use environments_instructions::EnvironmentsInstructionsState;
 pub(crate) use managed_developer_instructions::ManagedDeveloperInstructions;
 pub(crate) use managed_developer_instructions::ManagedDeveloperInstructionsState;
 pub(crate) use managed_developer_instructions::validate_managed_developer_instructions;
 pub(crate) use model::ModelInstructionsState;
+pub(crate) use model_catalog::ModelCatalogChange;
 pub(crate) use model_catalog::ModelCatalogState;
 pub(crate) use multi_agent_mode::MultiAgentModeState;
 pub(crate) use multi_agent_usage_hint::MultiAgentUsageHintState;
@@ -75,6 +80,7 @@ pub(crate) use pull_request_context::PullRequestContextState;
 pub(crate) use realtime::RealtimeState;
 pub(crate) use tool_instructions::TOOL_NAMESPACE_INSTRUCTIONS_KIND;
 pub(crate) use tool_instructions::bound_world_state_instruction_items;
+pub(crate) use tools::NamespaceFormat;
 pub(crate) use tools::ToolsState;
 pub(crate) use top_level_tools::IncrementalToolsUpdate;
 pub(crate) use top_level_tools::TopLevelToolsState;
@@ -441,10 +447,14 @@ pub(crate) trait WorldStateSection: Send + Sync + 'static {
 pub(crate) struct WorldStateHash(String);
 
 impl WorldStateHash {
+    fn from_text(text: &str) -> Self {
+        Self(format!("{:x}", Sha1::digest(text.as_bytes())))
+    }
+
     pub(crate) fn from_json(value: &Value) -> Self {
         let mut value = value.clone();
         value.sort_all_objects();
-        Self(format!("{:x}", Sha1::digest(value.to_string().as_bytes())))
+        Self::from_text(&value.to_string())
     }
 
     pub(crate) fn from_fragment(fragment: &(impl ContextualUserFragment + ?Sized)) -> Self {

@@ -54,6 +54,7 @@ async fn resume_replays_usage_with_its_completed_compaction_item_id() -> Result<
     };
     lines.extend([
         event_line(EventMsg::TurnStarted(TurnStartedEvent {
+            client_turn_id: None,
             turn_id: turn_id.to_string(),
             root_turn_id: None,
             turn_attribution: None,

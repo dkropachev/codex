@@ -1,21 +1,20 @@
 ---
 source: core/tests/suite/scenarios_retained_tool_outputs.rs
-assertion_line: 201
 expression: "context_snapshot::format_request_history_snapshot(if enabled\n{\n    \"Individually bounded retained outputs exceed the shared 64K-token budget. Emergency trimming preserves them, compaction evicts the oldest whole outputs, and cold resume keeps the seven newest details and latest instruction unchanged.\"\n} else\n{\n    \"With retention disabled, the client can still send retain=true. Tool outputs use ordinary emergency trimming and are not retained after compaction and cold resume.\"\n}, &requests, &ContextSnapshotOptions::default().rewrite_known_segments(),)"
 ---
 Scenario: Individually bounded retained outputs exceed the shared 64K-token budget. Emergency trimming preserves them, compaction evicts the oldest whole outputs, and cold resume keeps the seven newest details and latest instruction unchanged.
 
 ## Window 1
 -- request 1 (turn) --
-00:additional_tools/developer (3; hash=fe64cc98b092fa85):
-        - namespace/functions; hash=ce8c7f61faec6d3b
+00:additional_tools/developer (3; hash=57c14aa6d17395df):
+        - namespace/functions; hash=db5c2dd1b5ee5672
           - custom/exec
           - function/wait
-          - function/request_user_input
           - function/request_user_input_async
+          - function/list_agent_models
         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
           - function/sleep
-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=18d852645a049031
+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=66e526609d81a88e
           - function/followup_task
           - function/interrupt_agent
           - function/list_agents
@@ -28,8 +27,12 @@ Scenario: Individually bounded retained outputs exceed the shared 64K-token budg
     <MODEL_INSTRUCTIONS>
 03:message/developer:
     <MODEL_INSTRUCTIONS>
-04:message/developer:
-    <PERMISSIONS_INSTRUCTIONS>
+04:message/developer[2]:
+    [01] <PERMISSIONS_INSTRUCTIONS>
+    [02] <tools>
+        Deferred tool namespaces:
+        - message_user: Ask the user questions.
+        </tools>
 05:message/developer:
     <MULTI_AGENT_ROLE>
 06:message/developer:
@@ -80,15 +83,15 @@ Scenario: Individually bounded retained outputs exceed the shared 64K-token budg
 
 ## Window 2 (after request 11: input diverged at item 01)
 -- request 12 (turn) --
-00:additional_tools/developer (3; hash=fe64cc98b092fa85):
-        - namespace/functions; hash=ce8c7f61faec6d3b
+00:additional_tools/developer (3; hash=57c14aa6d17395df):
+        - namespace/functions; hash=db5c2dd1b5ee5672
           - custom/exec
           - function/wait
-          - function/request_user_input
           - function/request_user_input_async
+          - function/list_agent_models
         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
           - function/sleep
-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=18d852645a049031
+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=66e526609d81a88e
           - function/followup_task
           - function/interrupt_agent
           - function/list_agents
@@ -108,8 +111,12 @@ Scenario: Individually bounded retained outputs exceed the shared 64K-token budg
 08:function_call_output/codex_app.task_details:Task detail 5: Investigate the failing tests carefully. Investigate the failing tests carefully. Investi...s carefully. Investigate the failing tests carefully. [hash=2ec26696ed1d3f7a]
 09:function_call_output/codex_app.task_details:Task detail 6: Investigate the failing tests carefully. Investigate the failing tests carefully. Investi...s carefully. Investigate the failing tests carefully. [hash=029e2e3c487ba8e1]
 10:function_call_output/codex_app.task_details:Task detail 7: Investigate the failing tests carefully. Investigate the failing tests carefully. Investi...s carefully. Investigate the failing tests carefully. [hash=54822422ce8aa65c]
-11:message/developer:
-    <PERMISSIONS_INSTRUCTIONS>
+11:message/developer[2]:
+    [01] <PERMISSIONS_INSTRUCTIONS>
+    [02] <tools>
+        Deferred tool namespaces:
+        - message_user: Ask the user questions.
+        </tools>
 12:message/developer:
     <MULTI_AGENT_ROLE>
 13:message/developer:

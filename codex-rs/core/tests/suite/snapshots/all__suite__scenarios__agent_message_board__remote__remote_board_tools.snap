@@ -1,6 +1,5 @@
 ---
 source: core/tests/suite/scenarios_agent_message_board_remote.rs
-assertion_line: 198
 expression: "context_snapshot::format_context_snapshot(\"Remote board tools and active-turn notifications share the existing session identity.\",\n&bodies.iter().map(SnapshotEntry::body).collect::<Vec<_>>(),\n&ContextSnapshotOptions::default().rewrite_known_segments(),)"
 ---
 Scenario: Remote board tools and active-turn notifications share the existing session identity.
@@ -19,8 +18,12 @@ Scenario: Remote board tools and active-turn notifications share the existing se
     <turn_aborted>
     The previous turn was interrupted on purpose. Any running unified exec processes may still be running in...mands were aborted, they may have partially executed. [hash=cee256d92b55ad65]
     </turn_aborted>
-05:message/developer:
-    <PERMISSIONS_INSTRUCTIONS>
+05:message/developer[2]:
+    [01] <PERMISSIONS_INSTRUCTIONS>
+    [02] <tools>
+        Deferred tool namespaces:
+        - message_user: Ask the user questions.
+        </tools>
 06:message/developer:
     <MULTI_AGENT_ROLE>
 07:message/developer:

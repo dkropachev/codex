@@ -1,6 +1,5 @@
 ---
 source: core/tests/suite/scenarios_agent_message_board.rs
-assertion_line: 236
 expression: "context_snapshot::format_context_snapshot(\"An active agent describes a channel, lists it, posts a shared decision and reads it without a self-notification.\",\n&bodies.iter().map(SnapshotEntry::body).collect::<Vec<_>>(),\n&ContextSnapshotOptions::default().rewrite_known_segments(),)"
 ---
 Scenario: An active agent describes a channel, lists it, posts a shared decision and reads it without a self-notification.
@@ -13,8 +12,12 @@ Scenario: An active agent describes a channel, lists it, posts a shared decision
     <MODEL_INSTRUCTIONS>
 02:message/developer:
     <MODEL_INSTRUCTIONS>
-03:message/developer:
-    <PERMISSIONS_INSTRUCTIONS>
+03:message/developer[2]:
+    [01] <PERMISSIONS_INSTRUCTIONS>
+    [02] <tools>
+        Deferred tool namespaces:
+        - message_user: Ask the user questions.
+        </tools>
 04:message/developer:
     <MULTI_AGENT_ROLE>
 05:message/developer:

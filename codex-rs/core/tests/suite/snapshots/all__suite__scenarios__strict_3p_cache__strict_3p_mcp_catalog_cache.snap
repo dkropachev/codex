@@ -1,6 +1,5 @@
 ---
 source: core/tests/suite/scenarios_strict_3p_cache.rs
-assertion_line: 194
 expression: snapshot
 ---
 Scenario: Strict Code Mode Only: MCP config changes between turns, with omit-all and namespace skips. Exec calls the live catalog. One window means the captured prefix stayed stable. The execution environment remains running.
@@ -21,11 +20,11 @@ Settings:
         - namespace/functions; hash=<INITIAL_BUILD_HASH>
           - custom/exec
           - function/wait
-          - function/request_user_input
           - function/request_user_input_async
+          - function/list_agent_models
         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
           - function/sleep
-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=18d852645a049031
+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=66e526609d81a88e
           - function/followup_task
           - function/interrupt_agent
           - function/list_agents
@@ -38,8 +37,12 @@ Settings:
     <MODEL_INSTRUCTIONS>
 03:message/developer:
     <MODEL_INSTRUCTIONS>
-04:message/developer:
-    <PERMISSIONS_INSTRUCTIONS>
+04:message/developer[2]:
+    [01] <PERMISSIONS_INSTRUCTIONS>
+    [02] <tools>
+        Deferred tool namespaces:
+        - message_user: Ask the user questions.
+        </tools>
 05:message/developer:
     <MULTI_AGENT_ROLE>
 06:message/developer:
@@ -64,7 +67,7 @@ Settings:
 -- request 3 (turn; turn 2: register MCP with lookup; omit-all, direct-only and excluded) --
 12:message/developer:
     <tools>
-    Deferred tool namespaces:
+    Added deferred tool namespaces:
     - mcp__environment
     </tools>
 13:message/user:
@@ -101,7 +104,6 @@ Settings:
     <tools>
     Removed deferred tool namespaces:
     - mcp__environment
-    No deferred tool namespaces remain.
     </tools>
 20:message/user:
     List and call the tools provided by the environment MCP server.

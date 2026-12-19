@@ -1,21 +1,20 @@
 ---
 source: core/tests/suite/scenarios.rs
-assertion_line: 3767
 expression: "context_snapshot::format_request_history_snapshot(\"A side chat receives the parent turn as reference, adds its own turn, and resumes from disk with the policy and prior answer intact.\",\n&requests, &ContextSnapshotOptions::default(),)"
 ---
 Scenario: A side chat receives the parent turn as reference, adds its own turn, and resumes from disk with the policy and prior answer intact.
 
 ## Window 1
 -- request 1 (turn) --
-00:additional_tools/developer (3; hash=fe64cc98b092fa85):
-        - namespace/functions; hash=ce8c7f61faec6d3b
+00:additional_tools/developer (3; hash=57c14aa6d17395df):
+        - namespace/functions; hash=db5c2dd1b5ee5672
           - custom/exec
           - function/wait
-          - function/request_user_input
           - function/request_user_input_async
+          - function/list_agent_models
         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
           - function/sleep
-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=18d852645a049031
+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=66e526609d81a88e
           - function/followup_task
           - function/interrupt_agent
           - function/list_agents
@@ -76,7 +75,7 @@ Scenario: A side chat receives the parent turn as reference, adds its own turn, 
 
     A user can also tag a plugin using `[@plugin-name](plugin://{{plugin_id}})` or an app using `[$app-name]... app, prefer its relevant capabilities for that turn. [hash=8730f69f41534f8f]
 
-04:message/developer[2]:
+04:message/developer[3]:
     [01] Use plain language.
     [02] <permissions instructions>
         Filesystem sandboxing defines which files can be read or written. `sandbox_mode` is `read-only`: The san... permits reading files. Network access is restricted. [hash=be7da4425f89053c]
@@ -95,6 +94,10 @@ Scenario: A side chat receives the parent turn as reference, adds its own turn, 
         - ["gh", "pr", "check"]
         - ["cargo", "test"]
         </permissions instructions>
+    [03] <tools>
+        Deferred tool namespaces:
+        - message_user: Ask the user questions.
+        </tools>
 05:message/developer:
     <multi_agent_role>You are `/root`, the primary agent in a team of agents collaborating to fulfill the user's goals.
 
@@ -129,15 +132,15 @@ Scenario: A side chat receives the parent turn as reference, adds its own turn, 
 
 ## Window 2 (after request 1: settings changed (prompt_cache_key))
 -- request 2 (turn) --
-00:additional_tools/developer (3; hash=fe64cc98b092fa85):
-        - namespace/functions; hash=ce8c7f61faec6d3b
+00:additional_tools/developer (3; hash=57c14aa6d17395df):
+        - namespace/functions; hash=db5c2dd1b5ee5672
           - custom/exec
           - function/wait
-          - function/request_user_input
           - function/request_user_input_async
+          - function/list_agent_models
         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
           - function/sleep
-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=18d852645a049031
+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=66e526609d81a88e
           - function/followup_task
           - function/interrupt_agent
           - function/list_agents
@@ -198,7 +201,7 @@ Scenario: A side chat receives the parent turn as reference, adds its own turn, 
 
     A user can also tag a plugin using `[@plugin-name](plugin://{{plugin_id}})` or an app using `[$app-name]... app, prefer its relevant capabilities for that turn. [hash=8730f69f41534f8f]
 
-04:message/developer[2]:
+04:message/developer[3]:
     [01] Use plain language.
     [02] <permissions instructions>
         Filesystem sandboxing defines which files can be read or written. `sandbox_mode` is `read-only`: The san... permits reading files. Network access is restricted. [hash=be7da4425f89053c]
@@ -217,6 +220,10 @@ Scenario: A side chat receives the parent turn as reference, adds its own turn, 
         - ["gh", "pr", "check"]
         - ["cargo", "test"]
         </permissions instructions>
+    [03] <tools>
+        Deferred tool namespaces:
+        - message_user: Ask the user questions.
+        </tools>
 05:message/developer:
     <multi_agent_role>You are `/root`, the primary agent in a team of agents collaborating to fulfill the user's goals.
 

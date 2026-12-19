@@ -6,15 +6,15 @@ Scenario: Astra sees two environments with different permissions. One workspace 
 
 ## Window 1
 -- request 1 (turn) --
-00:additional_tools/developer (3; hash=735d8a42834e5a1d):
-        - namespace/functions; hash=31c79ea26a997bcd
+00:additional_tools/developer (3; hash=4a4466d1e68669c7):
+        - namespace/functions; hash=2b047518cf6a0302
           - custom/exec
           - function/wait
-          - function/request_user_input
           - function/request_user_input_async
+          - function/list_agent_models
         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
           - function/sleep
-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=18d852645a049031
+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=66e526609d81a88e
           - function/followup_task
           - function/interrupt_agent
           - function/list_agents
@@ -76,6 +76,11 @@ Scenario: Astra sees two environments with different permissions. One workspace 
     A user can also tag a plugin using `[@plugin-name](plugin://{{plugin_id}})` or an app using `[$app-name]... app, prefer its relevant capabilities for that turn. [hash=8730f69f41534f8f]
 
 04:message/developer:
+    <tools>
+    Deferred tool namespaces:
+    - message_user: Ask the user questions.
+    </tools>
+05:message/developer:
     <permissions instructions><environment id="environment-a">
 
     Filesystem sandboxing defines which files can be read or written. `sandbox_mode` is `read-only`: The san... permits reading files. Network access is restricted. [hash=be7da4425f89053c]
@@ -93,7 +98,7 @@ Scenario: Astra sees two environments with different permissions. One workspace 
     - ["gh", "pr", "check"]
     - ["cargo", "test"]
     </environment></permissions instructions>
-05:message/developer:
+06:message/developer:
     <permissions instructions><environment id="environment-b">
 
     Filesystem sandboxing defines which files can be read or written. `sandbox_mode` is `workspace-write`: T...ctories requires approval. Network access is enabled. [hash=4bea877c3f99797a]
@@ -111,7 +116,7 @@ Scenario: Astra sees two environments with different permissions. One workspace 
     - ["cargo", "test"]
      The writable root is `<CWD 2>`.
     </environment></permissions instructions>
-06:message/developer:
+07:message/developer:
     <multi_agent_role>You are `/root`, the primary agent in a team of agents collaborating to fulfill the user's goals.
 
     At the start of your turn, you are the active agent.
@@ -129,9 +134,9 @@ Scenario: Astra sees two environments with different permissions. One workspace 
     There are 4 available concurrency slots, meaning that up to 4 agents can be active at once, including you.
 
     Full-history forks (`fork_turns` omitted or `"all"`) inherit the parent model and reasoning effort and d... so, set `fork_turns` to `"none"`.</multi_agent_role> [hash=d5928243dc643bcc]
-07:message/developer:
+08:message/developer:
     <multi_agent_mode>Any earlier instruction enabling proactive multi-agent delegation no longer applies. D...elegation, or parallel agent work.</multi_agent_mode> [hash=2b6e037067b4390c]
-08:message/user:
+09:message/user:
     <environment_context>
       <environments>
         <environment id="environment-a">
@@ -150,13 +155,13 @@ Scenario: Astra sees two environments with different permissions. One workspace 
       <current_date><CURRENT_DATE></current_date>
       <timezone><HOST_TIMEZONE></timezone>
     </environment_context>
-09:message/user:
+10:message/user:
     Ask before continuing in the other workspace.
-10:configuration_update:reasoning={"effort":"low"}
+11:configuration_update:reasoning={"effort":"low"}
 -- request 2 (turn) --
-11:function_call/functions.request_user_input:{"questions":[{"header":"Continue","id":"continue","options":[{"description":"Continue working.","label"...o"}],"question":"Continue in the other workspace?"}]} [hash=028e565351844d96]
-12:function_call_output:{"answers":{"continue":{"answers":["Yes"]}}}
-13:message/developer:
+12:function_call/functions.request_user_input:{"questions":[{"header":"Continue","id":"continue","options":[{"description":"Continue working.","label"...o"}],"question":"Continue in the other workspace?"}]} [hash=028e565351844d96]
+13:function_call_output:{"answers":{"continue":{"answers":["Yes"]}}}
+14:message/developer:
     <permissions instructions><environment id="environment-b">
 
     Filesystem sandboxing defines which files can be read or written. `sandbox_mode` is `read-only`: The san... permits reading files. Network access is restricted. [hash=be7da4425f89053c]
@@ -174,7 +179,7 @@ Scenario: Astra sees two environments with different permissions. One workspace 
     - ["gh", "pr", "check"]
     - ["cargo", "test"]
     </environment></permissions instructions>
-14:message/user:
+15:message/user:
     <environment_context>
       <environments>
         <environment id="environment-b">
@@ -188,9 +193,9 @@ Scenario: Astra sees two environments with different permissions. One workspace 
       <timezone><HOST_TIMEZONE></timezone>
     </environment_context>
 -- request 3 (turn) --
-15:message/assistant:
+16:message/assistant:
     I continued in the other workspace.
-16:message/developer:
+17:message/developer:
     <permissions instructions><environment id="environment-b">
 
     Filesystem sandboxing defines which files can be read or written. `sandbox_mode` is `workspace-write`: T...ctories requires approval. Network access is enabled. [hash=4bea877c3f99797a]
@@ -208,7 +213,7 @@ Scenario: Astra sees two environments with different permissions. One workspace 
     - ["cargo", "test"]
      The writable root is `<CWD 2>`.
     </environment></permissions instructions>
-17:message/user:
+18:message/user:
     <environment_context>
       <environments>
         <environment id="environment-b">
@@ -221,10 +226,10 @@ Scenario: Astra sees two environments with different permissions. One workspace 
       <current_date><CURRENT_DATE></current_date>
       <timezone><HOST_TIMEZONE></timezone>
     </environment_context>
-18:message/user:
+19:message/user:
     Which workspace are you using now?
 -- request 4 (turn) --
-19:message/assistant:
+20:message/assistant:
     I am back in the original workspace.
-20:message/user:
+21:message/user:
     Check the same workspaces again.

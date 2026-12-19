@@ -1,6 +1,5 @@
 ---
 source: core/tests/suite/scenarios_incremental_tools.rs
-assertion_line: 749
 expression: "context_snapshot::format_request_history_snapshot(scenario, &requests,\n&ContextSnapshotOptions::default().rewrite_known_segments().include_request_settings(),)"
 ---
 Scenario: MCP refreshes remove one tool, then its whole namespace, before restoring both tools. Removal notices append alone; restoration appends one developer notice before both namespace declarations. Unchanged turns do not repeat updates.
@@ -17,17 +16,19 @@ Settings:
   text: {"verbosity":"low"}
   tool_choice: "auto"
 -- request 1 (turn) --
-00:additional_tools/developer (3; hash=05a4e70241840c66):
-        - namespace/functions; hash=d1cbb8af1f4a50a4
+00:additional_tools/developer (4; hash=6b38f95197418b56):
+        - namespace/functions; hash=96636d25dfff0735
           - function/exec_command
           - function/write_stdin
           - function/list_mcp_resources
           - function/list_mcp_resource_templates
           - function/read_mcp_resource
-          - function/request_user_input
           - custom/apply_patch
           - function/view_image
-        - namespace/multi_agent_v1: Tools for spawning and managing sub-agents.; hash=bdd20ec3bad3234d
+          - function/list_agent_models
+        - namespace/message_user: Ask the user questions.; hash=78bf911cfc6a220d
+          - function/request_user_input
+        - namespace/multi_agent_v1: Tools for spawning and managing sub-agents.; hash=99bde50fedd0bbb2
           - function/close_agent
           - function/resume_agent
           - function/send_input

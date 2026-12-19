@@ -6,11 +6,10 @@ Scenario: Code Mode appends complete changed tool entries and namespace instruct
 
 ## Window 1
 -- request 1 (turn) --
-00:additional_tools/developer (1; hash=434a910e427b720b):
-        - namespace/functions; hash=1b5287b1de270519
+00:additional_tools/developer (1; hash=2106d19fb79ad271):
+        - namespace/functions; hash=f8486310b696c9ad
           - custom/exec
           - function/wait
-          - function/request_user_input
 01:message/developer:
     <MODEL_INSTRUCTIONS>
 02:message/developer:
@@ -21,6 +20,7 @@ Scenario: Code Mode appends complete changed tool entries and namespace instruct
     [01] <PERMISSIONS_INSTRUCTIONS>
     [02] <tools>
         Deferred tool namespaces:
+        - message_user: Ask the user questions.
         - multi_agent_v1: Tools for spawning and managing sub-agents.
         </tools>
 05:message/user:
@@ -133,11 +133,10 @@ Scenario: Code Mode appends complete changed tool entries and namespace instruct
 
 ## Window 2 (after request 10: settings changed (model))
 -- request 11 (turn) --
-00:additional_tools/developer (1; hash=434a910e427b720b):
-        - namespace/functions; hash=1b5287b1de270519
+00:additional_tools/developer (1; hash=2106d19fb79ad271):
+        - namespace/functions; hash=f8486310b696c9ad
           - custom/exec
           - function/wait
-          - function/request_user_input
 01:message/developer:
     <MODEL_INSTRUCTIONS>
 02:message/developer:
@@ -148,6 +147,7 @@ Scenario: Code Mode appends complete changed tool entries and namespace instruct
     [01] <PERMISSIONS_INSTRUCTIONS>
     [02] <tools>
         Deferred tool namespaces:
+        - message_user: Ask the user questions.
         - multi_agent_v1: Tools for spawning and managing sub-agents.
         </tools>
 05:message/user:
@@ -250,8 +250,8 @@ Scenario: Code Mode appends complete changed tool entries and namespace instruct
     Re-enable echo service entries: echo and cwd.
 26:message/developer:
     This is an incremental tools update. Previously declared tools remain available for direct calls unless ...here, its latest definition replaces the earlier one. [hash=bceb65fad1afdf9c]
-27:additional_tools/developer (1; hash=b4856febd37762de):
-        - namespace/functions; hash=715c2548a0d73ea4
+27:additional_tools/developer (1; hash=73c3342fcb81ec60):
+        - namespace/functions; hash=074b188a9e12a9aa
           - custom/exec
 28:message/developer:
     <model_instructions>
@@ -262,11 +262,10 @@ Scenario: Code Mode appends complete changed tool entries and namespace instruct
 
 ## Window 3 (after request 11: settings changed (model))
 -- request 12 (turn) --
-00:additional_tools/developer (1; hash=434a910e427b720b):
-        - namespace/functions; hash=1b5287b1de270519
+00:additional_tools/developer (1; hash=2106d19fb79ad271):
+        - namespace/functions; hash=f8486310b696c9ad
           - custom/exec
           - function/wait
-          - function/request_user_input
 01:message/developer:
     <MODEL_INSTRUCTIONS>
 02:message/developer:
@@ -277,6 +276,7 @@ Scenario: Code Mode appends complete changed tool entries and namespace instruct
     [01] <PERMISSIONS_INSTRUCTIONS>
     [02] <tools>
         Deferred tool namespaces:
+        - message_user: Ask the user questions.
         - multi_agent_v1: Tools for spawning and managing sub-agents.
         </tools>
 05:message/user:
@@ -379,8 +379,8 @@ Scenario: Code Mode appends complete changed tool entries and namespace instruct
     Re-enable echo service entries: echo and cwd.
 26:message/developer:
     This is an incremental tools update. Previously declared tools remain available for direct calls unless ...here, its latest definition replaces the earlier one. [hash=bceb65fad1afdf9c]
-27:additional_tools/developer (1; hash=b4856febd37762de):
-        - namespace/functions; hash=715c2548a0d73ea4
+27:additional_tools/developer (1; hash=73c3342fcb81ec60):
+        - namespace/functions; hash=074b188a9e12a9aa
           - custom/exec
 28:message/developer:
     <model_instructions>
@@ -399,11 +399,10 @@ Scenario: Code Mode appends complete changed tool entries and namespace instruct
 
 ## Window 4 (after request 13: input diverged at item 00)
 -- request 14 (turn) --
-00:additional_tools/developer (1; hash=f5ca5851e9d65e0e):
-        - namespace/functions; hash=08ce0c93b6f31a10
+00:additional_tools/developer (1; hash=4d3898793aaa9e02):
+        - namespace/functions; hash=5fee2d56e17107be
           - custom/exec
           - function/wait
-          - function/request_user_input
 01:message/developer:
     <MODEL_INSTRUCTIONS>
 02:message/developer:
@@ -436,6 +435,7 @@ Scenario: Code Mode appends complete changed tool entries and namespace instruct
     [01] <PERMISSIONS_INSTRUCTIONS>
     [02] <tools>
         Deferred tool namespaces:
+        - message_user: Ask the user questions.
         - multi_agent_v1: Tools for spawning and managing sub-agents.
         </tools>
 16:message/user:

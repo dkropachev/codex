@@ -80,6 +80,7 @@ use core_test_support::responses;
 use core_test_support::skip_if_no_network;
 use core_test_support::submit_thread_settings;
 use core_test_support::test_codex::TestCodex;
+use core_test_support::test_codex::executor_path_uri;
 use core_test_support::test_codex::test_codex;
 use core_test_support::wait_for_event;
 use core_test_support::wait_for_event_match;
@@ -379,6 +380,79 @@ async fn host_roster_can_be_the_only_environment_context(
   </subagents>
 </environment_context>"#
         )
+    );
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn deferred_environment_context_caps_legacy_subagent_roster() -> anyhow::Result<()> {
+    skip_if_no_network!(Ok(()));
+    const GUIDANCE: &str = "Project guidance for the deferred environment test.";
+    let server = responses::start_mock_server().await;
+    let response = responses::mount_sse_once(&server, responses::sse_completed("roster")).await;
+    let test = test_codex()
+        .with_workspace_setup(|cwd, fs| async move {
+            fs.write_file(
+                &executor_path_uri(cwd.join("AGENTS.md"))?,
+                GUIDANCE.as_bytes().to_vec(),
+                Default::default(),
+                /*sandbox*/ None,
+            )
+            .await?;
+            Ok(())
+        })
+        .with_config(|config| {
+            config.features.enable(Feature::Collab).unwrap();
+            config.features.disable(Feature::MultiAgentV2).unwrap();
+            config
+                .features
+                .enable(Feature::DeferEnvironmentContext)
+                .unwrap();
+        })
+        .build_with_auto_env(&server)
+        .await?;
+    let mut child_lines = Vec::new();
+    for _ in 0..28 {
+        let child = test
+            .thread_manager
+            .start_thread(StartThreadOptions {
+                environments: Some(vec![test.executor_environment().request()]),
+                session_source: Some(SessionSource::SubAgent(SubAgentSource::ThreadSpawn {
+                    parent_thread_id: test.session_configured.thread_id,
+                    depth: 1,
+                    agent_path: None,
+                    agent_nickname: None,
+                    agent_role: None,
+                })),
+                ..StartThreadOptions::new(test.config.clone())
+            })
+            .await?;
+        child_lines.push(format!("    - {}", child.thread_id));
+    }
+    child_lines.sort();
+    test.submit_turn("Check the roster.").await?;
+    let messages = response.single_request().message_input_text_groups("user");
+    assert!(
+        messages
+            .iter()
+            .flatten()
+            .any(|text| text.contains(GUIDANCE))
+    );
+    let context = messages
+        .iter()
+        .find(|message| {
+            message
+                .iter()
+                .any(|text| text.starts_with("<environment_context>"))
+        })
+        .expect("deferred environment context");
+    assert_eq!(
+        context,
+        &vec![format!(
+            "<environment_context><environment id=\"{}\"/>\n  <subagents>\n{}\n  </subagents>\n  <subagents_omitted/>\n</environment_context>",
+            test.executor_environment().selection().environment_id,
+            child_lines[..23].join("\n")
+        )]
     );
     Ok(())
 }

@@ -17,6 +17,7 @@ Scenario: A bundled App-only hook injects memory at startup and after compaction
     [02] <PLUGINS_INSTRUCTIONS>
     [03] <tools>
         Deferred tool namespaces:
+        - message_user: Ask the user questions.
         - multi_agent_v1: Tools for spawning and managing sub-agents.
         </tools>
 04:message/user:
@@ -39,6 +40,7 @@ Scenario: A bundled App-only hook injects memory at startup and after compaction
     [02] <PLUGINS_INSTRUCTIONS>
     [03] <tools>
         Deferred tool namespaces:
+        - message_user: Ask the user questions.
         - multi_agent_v1: Tools for spawning and managing sub-agents.
         </tools>
 04:message/user:
@@ -65,6 +67,7 @@ Scenario: A bundled App-only hook injects memory at startup and after compaction
     [02] <PLUGINS_INSTRUCTIONS>
     [03] <tools>
         Deferred tool namespaces:
+        - message_user: Ask the user questions.
         - multi_agent_v1: Tools for spawning and managing sub-agents.
         </tools>
 04:message/user:

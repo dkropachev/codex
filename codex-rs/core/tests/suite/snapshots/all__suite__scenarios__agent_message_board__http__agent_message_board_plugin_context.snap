@@ -1,6 +1,5 @@
 ---
 source: core/tests/suite/scenarios_agent_message_board_http.rs
-assertion_line: 313
 expression: "context_snapshot::format_context_snapshot(if mode == BoardMode::Feature\n{\n    \"The config flag starts an in-memory MCP board shared by a parent and child.\"\n} else\n{\n    \"A child posts through the HTTP MCP executable; its restarted parent discovers the same board and reads the decision.\"\n}, &bodies.iter().map(SnapshotEntry::body).collect::<Vec<_>>(),\n&ContextSnapshotOptions::default().rewrite_known_segments(),)"
 ---
 Scenario: A child posts through the HTTP MCP executable; its restarted parent discovers the same board and reads the decision.
@@ -19,6 +18,7 @@ Scenario: A child posts through the HTTP MCP executable; its restarted parent di
     [03] <tools>
         Deferred tool namespaces:
         - mcp__codex_message_board
+        - message_user: Ask the user questions.
         </tools>
 04:message/developer:
     <MULTI_AGENT_ROLE>
@@ -54,6 +54,7 @@ Scenario: A child posts through the HTTP MCP executable; its restarted parent di
     [03] <tools>
         Deferred tool namespaces:
         - mcp__codex_message_board
+        - message_user: Ask the user questions.
         </tools>
 04:message/developer:
     <MULTI_AGENT_ROLE>

@@ -80,6 +80,7 @@ pub(super) async fn review(sess: &Arc<Session>, sub_id: String, review_request: 
                 &turn_context,
                 EventMsg::TurnComplete(TurnCompleteEvent {
                     turn_id: sub_id,
+                    client_turn_id: turn_context.client_turn_id.clone(),
                     root_turn_id: Some(turn_context.root_turn_id()),
                     last_agent_message: None,
                     error: terminal_error,

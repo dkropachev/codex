@@ -39,8 +39,10 @@ use codex_attachment_store::AttachmentStore;
 use codex_context_fragments::set_annotated_content;
 use codex_context_fragments::to_annotated_content;
 use codex_extension_api::ConversationHistorySnapshot;
+use codex_guardian_context::AudioTranscript;
 use codex_guardian_context::ContextBudgeting;
 use codex_guardian_context::SectionHistory;
+use codex_guardian_context::SectionHistoryItem;
 use codex_guardian_context::TranscriptHistory;
 use codex_history::CodexHarnessMetadata;
 use codex_history::GuardianHistoryCheckpoint;
@@ -70,7 +72,6 @@ use codex_protocol::protocol::TokenUsageInfo;
 use codex_protocol::protocol::TurnContextItem;
 use codex_protocol::protocol::WorldStateItem;
 use codex_thread_context_ids::ThreadContextIds;
-use codex_utils_audio::estimate_tool_audio_tokens;
 use codex_utils_cache::BlockingLruCache;
 use codex_utils_cache::sha1_digest;
 use codex_utils_output_truncation::TruncationPolicy;
@@ -225,6 +226,7 @@ struct SharedConversationHistory {
     items: Arc<Vec<ResponseItemEnvelope>>,
     review_history: Option<TranscriptHistory>,
     retained_context: Arc<RetainedContext>,
+    rejected_audio_file_ids: Arc<BTreeSet<String>>,
     guardian_review_mode: GuardianContextMode,
     guardian_include_additional_context: bool,
     history_version: u64,
@@ -257,26 +259,25 @@ impl ConversationHistorySnapshot for SharedConversationHistory {
     }
 
     fn review_items(&self) -> Box<dyn Iterator<Item = &ResponseItem> + Send + '_> {
-        Box::new(self.review_items_with_sources().map(|(item, _)| item))
+        Box::new(self.review_items_with_sources().map(|(item, _, _)| item))
     }
 
     fn review_items_with_sources(
         &self,
-    ) -> Box<dyn Iterator<Item = (&ResponseItem, Option<&codex_history::RetainedSource>)> + Send + '_>
-    {
+    ) -> Box<dyn Iterator<Item = SectionHistoryItem<'_>> + Send + '_> {
         if self.guardian_review_mode != GuardianContextMode::ThreadOwned {
-            let items = self.review_history.as_ref().map_or_else(
-                || self.items(),
-                |history| {
-                    Box::new(
-                        history
-                            .reviewable_items()
-                            .filter(|item| self.allows_additional_context(item))
-                            .map(|item| &item.item),
-                    )
-                },
+            if let Some(history) = &self.review_history {
+                return Box::new(
+                    history
+                        .reviewable_items()
+                        .filter(|item| self.allows_additional_context(item))
+                        .map(|item| (&item.item, None, item.metadata.as_ref())),
+                );
+            }
+            return Box::new(
+                self.items_with_sources()
+                    .map(|(item, _, metadata)| (item, None, metadata)),
             );
-            return Box::new(items.map(|item| (item, None)));
         }
         Box::new(self.items_with_sources())
     }
@@ -303,8 +304,100 @@ impl ConversationHistorySnapshot for SharedConversationHistory {
         self.guardian_review_context_revision
     }
 
+    fn audio_transcripts_for<'a>(
+        &'a self,
+        item: &'a ResponseItem,
+        metadata: Option<&'a CodexHarnessMetadata>,
+    ) -> Box<dyn Iterator<Item = AudioTranscript<'a>> + Send + 'a> {
+        let Some(metadata) = metadata.filter(|meta| {
+            !meta.file_audio_transcripts.is_empty()
+                || !meta.inline_audio_transcripts.is_empty()
+                || !meta.omitted_tool_audio_transcripts.is_empty()
+        }) else {
+            return Box::new(std::iter::empty());
+        };
+        let is_tool_output = matches!(
+            item,
+            ResponseItem::FunctionCallOutput { .. } | ResponseItem::CustomToolCallOutput { .. }
+        );
+        let mut seen_tool_files = BTreeSet::new();
+        let mut reported_omission = false;
+        let mut inline = metadata.inline_audio_transcripts.iter();
+        Box::new(item.audio_references().filter_map(move |audio| {
+            let text = match audio {
+                AudioReference::Inline { .. } => {
+                    let text = inline.next()?.as_deref();
+                    // Standalone outputs can retain a recording without a cache hit.
+                    // Consume its positional slot without reporting a budget omission.
+                    if text.is_none()
+                        && matches!(item, ResponseItem::FunctionCallOutput { call_id: None, .. })
+                    {
+                        return None;
+                    }
+                    text
+                }
+                AudioReference::File { file_id } => {
+                    if self.rejected_audio_file_ids.contains(file_id)
+                        || (is_tool_output && !seen_tool_files.insert(file_id))
+                    {
+                        return None;
+                    }
+                    if !is_tool_output {
+                        metadata
+                            .file_audio_transcripts
+                            .get(file_id)
+                            .map(AsRef::as_ref)
+                    } else if metadata.omitted_tool_audio_transcripts.contains(file_id) {
+                        None
+                    } else {
+                        Some(metadata.file_audio_transcripts.get(file_id)?.as_ref())
+                    }
+                }
+            };
+            if text.is_none() && std::mem::replace(&mut reported_omission, true) {
+                return None;
+            }
+            match item {
+                ResponseItem::Message { role, .. } if role == "user" => {
+                    let turn_id = item.turn_id()?;
+                    Some(match text {
+                        Some(text) => AudioTranscript::UserInput { turn_id, text },
+                        None => AudioTranscript::UnavailableUserInput { turn_id },
+                    })
+                }
+                ResponseItem::FunctionCallOutput {
+                    call_id: Some(call_id),
+                    ..
+                }
+                | ResponseItem::CustomToolCallOutput { call_id, .. } => {
+                    Some(AudioTranscript::ToolOutput { call_id, text })
+                }
+                ResponseItem::FunctionCallOutput {
+                    call_id: None,
+                    name: Some(tool_name),
+                    namespace,
+                    ..
+                } => Some(AudioTranscript::StandaloneToolOutput {
+                    namespace: namespace.as_deref(),
+                    tool_name,
+                    text,
+                }),
+                _ => None,
+            }
+        }))
+    }
+
     fn items(&self) -> Box<dyn Iterator<Item = &ResponseItem> + Send + '_> {
-        Box::new(self.items_with_sources().map(|(item, _)| item))
+        Box::new(self.items_with_sources().map(|(item, _, _)| item))
+    }
+
+    fn items_with_metadata(
+        &self,
+    ) -> Box<dyn Iterator<Item = (&ResponseItem, Option<&CodexHarnessMetadata>)> + Send + '_> {
+        Box::new(
+            self.items_with_sources()
+                .map(|(item, _, metadata)| (item, metadata)),
+        )
     }
 }
 
@@ -317,10 +410,7 @@ impl SharedConversationHistory {
                 .is_some_and(|metadata| metadata.additional_context_tool_output)
     }
 
-    fn items_with_sources(
-        &self,
-    ) -> impl Iterator<Item = (&ResponseItem, Option<&codex_history::RetainedSource>)> + Send + '_
-    {
+    fn items_with_sources(&self) -> impl Iterator<Item = SectionHistoryItem<'_>> + Send + '_ {
         self.items
             .iter()
             .filter(|envelope| self.allows_additional_context(envelope))
@@ -333,6 +423,7 @@ impl SharedConversationHistory {
                         .metadata
                         .as_ref()
                         .and_then(|metadata| metadata.retained_source.as_ref()),
+                    envelope.metadata.as_ref(),
                 )
             })
     }
@@ -405,6 +496,7 @@ impl ContextManager {
             items: Arc::clone(&self.items),
             review_history: self.review_history.clone(),
             retained_context: Arc::clone(&self.retained_context),
+            rejected_audio_file_ids: Arc::clone(&self.rejected_audio_file_ids),
             guardian_review_mode: self.guardian_review_mode(),
             guardian_include_additional_context: self.guardian_include_additional_context,
             history_version: self.history_version,
@@ -496,6 +588,7 @@ impl ContextManager {
         // a partial model window into a legacy fallback. Migrating checkpoints keep a backup
         // and can expose retained facts independently of which transcript review uses.
         let requires_parent_context = checkpoint.is_none()
+            && self.guardian_review_mode != GuardianContextMode::Independent
             && retained_context.is_some_and(|context| {
                 !context.verified_answers_complete()
                     || context.ordered_entries().any(|(_, entry)| match entry {
@@ -830,10 +923,11 @@ impl ContextManager {
                 bound_model_context_call_id(&mut item);
                 bound_model_context_output_item(
                     item,
+                    &self.file_audio_durations,
                     metadata.and_then(|metadata| metadata.tool_audio_tokens),
                 )
             } else {
-                Self::process_item(item, policy)
+                self.process_item(item, policy)
             },
             metadata: metadata.cloned(),
         };
@@ -968,6 +1062,9 @@ impl ContextManager {
         let previous_len = rejected.len();
         rejected.extend(ids);
         if rejected.len() != previous_len {
+            if let Some(review_history) = &mut self.review_history {
+                review_history.invalidate_projection();
+            }
             self.history_version = self.history_version.saturating_add(1);
             self.guardian_review_context_revision = next_guardian_review_context_revision();
             self.guardian_evidence_changes.notify();
@@ -991,6 +1088,14 @@ impl ContextManager {
     /// Keeps shared response items while releasing the snapshot's unrelated metadata.
     pub(crate) fn into_shared_annotated_items(self) -> Arc<Vec<ResponseItemEnvelope>> {
         self.items
+    }
+
+    /// Appends and late duration lookups can change an audio plan without
+    /// advancing the rewrite generation. Both buffers are copy-on-write.
+    pub(crate) fn same_audio_input(&self, snapshot: &Self) -> bool {
+        self.history_version == snapshot.history_version
+            && Arc::ptr_eq(&self.items, &snapshot.items)
+            && Arc::ptr_eq(&self.file_audio_durations, &snapshot.file_audio_durations)
     }
 
     pub(crate) fn history_version(&self) -> u64 {
@@ -1381,7 +1486,7 @@ impl ContextManager {
             .map(|index| index + 1);
     }
 
-    fn process_item(item: &ResponseItem, policy: TruncationPolicy) -> ResponseItem {
+    fn process_item(&self, item: &ResponseItem, policy: TruncationPolicy) -> ResponseItem {
         let mut item = item.clone();
         bound_model_context_call_id(&mut item);
         let policy_with_serialization_budget =
@@ -1396,9 +1501,13 @@ impl ContextManager {
                 truncate_function_output_payload(
                     output,
                     policy_with_serialization_budget,
-                    estimate_tool_audio_tokens,
+                    |audio| self.file_audio_durations.reference_tokens(audio),
                 );
-                bound_model_context_output_item(item, /*audio_tokens*/ None)
+                bound_model_context_output_item(
+                    item,
+                    &self.file_audio_durations,
+                    /*audio_tokens*/ None,
+                )
             }
             ResponseItem::AdditionalTools { .. }
             | ResponseItem::Message { .. }
@@ -1488,33 +1597,57 @@ impl ContextManager {
     }
 }
 
+/// Reuse the trusted audio charge when upload replaced inline audio with file IDs.
+pub(crate) fn estimate_annotated_item_token_count(
+    envelope: &ResponseItemEnvelope,
+    durations: &FileAudioDurations,
+) -> i64 {
+    let audio_tokens = envelope
+        .metadata
+        .as_ref()
+        .filter(|metadata| metadata.tool_audio_budget_applied)
+        .and_then(|metadata| metadata.tool_audio_tokens);
+    estimate_output_item_token_count(&envelope.item, durations, audio_tokens)
+}
+
+fn estimate_output_item_token_count(
+    item: &ResponseItem,
+    durations: &FileAudioDurations,
+    audio_tokens: Option<usize>,
+) -> i64 {
+    let estimated = estimate_item_token_count_with_audio(item, durations);
+    let Some(audio_tokens) = audio_tokens else {
+        return estimated;
+    };
+    let output = match item {
+        ResponseItem::FunctionCallOutput { output, .. }
+        | ResponseItem::CustomToolCallOutput { output, .. } => output,
+        _ => return estimated,
+    };
+    let FunctionCallOutputBody::ContentItems(parts) = &output.body else {
+        return estimated;
+    };
+    let fallback_tokens = parts.iter().fold(0_usize, |sum, part| {
+        let FunctionCallOutputContentItem::InputAudio { audio } = part else {
+            return sum;
+        };
+        sum.saturating_add(durations.reference_tokens(audio))
+    });
+    if fallback_tokens == 0 {
+        return estimated;
+    }
+    estimated
+        .saturating_sub(i64::try_from(fallback_tokens).unwrap_or(i64::MAX))
+        .saturating_add(i64::try_from(audio_tokens).unwrap_or(i64::MAX))
+}
+
 fn bound_model_context_output_item(
     mut item: ResponseItem,
+    durations: &FileAudioDurations,
     audio_tokens: Option<usize>,
 ) -> ResponseItem {
-    let estimate = |item: &ResponseItem| {
-        let estimated = estimate_item_token_count(item);
-        let Some(audio_tokens) = audio_tokens else {
-            return estimated;
-        };
-        let output = match item {
-            ResponseItem::FunctionCallOutput { output, .. }
-            | ResponseItem::CustomToolCallOutput { output, .. } => output,
-            _ => return estimated,
-        };
-        let FunctionCallOutputBody::ContentItems(parts) = &output.body else {
-            return estimated;
-        };
-        let unmeasured = parts.iter().fold(/*init*/ 0_usize, |sum, part| match part {
-            FunctionCallOutputContentItem::InputAudio { audio } => {
-                sum.saturating_add(estimate_tool_audio_tokens(audio))
-            }
-            _ => sum,
-        });
-        estimated
-            .saturating_sub(i64::try_from(unmeasured).unwrap_or(i64::MAX))
-            .saturating_add(i64::try_from(audio_tokens).unwrap_or(i64::MAX))
-    };
+    let estimate =
+        |item: &ResponseItem| estimate_output_item_token_count(item, durations, audio_tokens);
     if estimate(&item) <= i64::try_from(MAX_MODEL_CONTEXT_ITEM_TOKENS).unwrap_or(i64::MAX) {
         return item;
     }
@@ -1967,10 +2100,7 @@ fn estimate_audio_reference_bytes(
     audio: &AudioReference,
     audio_durations: &FileAudioDurations,
 ) -> i64 {
-    let tokens = match audio {
-        AudioReference::Inline { .. } => estimate_tool_audio_tokens(audio),
-        AudioReference::File { file_id } => audio_durations.tokens(file_id),
-    };
+    let tokens = audio_durations.reference_tokens(audio);
     i64::try_from(approx_bytes_for_tokens(tokens)).unwrap_or(i64::MAX)
 }
 

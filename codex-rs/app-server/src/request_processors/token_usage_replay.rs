@@ -240,6 +240,7 @@ mod tests {
     fn replay_usage_correlates_only_a_completed_compaction_started_before_the_count() {
         let thread_id = ThreadId::new();
         let turn_started = RolloutItem::EventMsg(EventMsg::TurnStarted(TurnStartedEvent {
+            client_turn_id: None,
             turn_id: "turn-1".to_string(),
             root_turn_id: None,
             turn_attribution: None,

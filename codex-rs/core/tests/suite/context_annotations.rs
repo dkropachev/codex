@@ -211,7 +211,7 @@ async fn first_request_item_types_roles_and_content_annotations() -> Result<()> 
     message developer ["model.base_instructions.part"]
     message developer ["model.base_instructions.part"]
     message developer ["guardian.approved_action"]
-    message developer ["generic.developer_instructions","token_budget.context_window_guidance","permissions.instructions","environments.instructions"]
+    message developer ["generic.developer_instructions","token_budget.context_window_guidance","permissions.instructions","environments.instructions","tools.deferred_namespaces"]
     message developer ["token_budget.context_window","token_budget.context_window","token_budget.context_window"]
     message developer ["multi_agent.role_instructions"]
     message developer ["multi_agent.mode_instructions"]

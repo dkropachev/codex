@@ -99,6 +99,7 @@ impl TurnRequestProcessor {
             .await
             .map_err(|err| internal_error(format!("failed to start review: {err}")))?;
         let turn = Turn {
+            client_turn_id: None,
             id: turn_id.clone(),
             root_turn_id: None,
             items: vec![ThreadItem::untimed(ThreadItemPayload::UserMessage {
@@ -208,6 +209,7 @@ impl TurnRequestProcessor {
             "review thread",
         );
         let turn = Turn {
+            client_turn_id: None,
             id: turn_id.clone(),
             root_turn_id: None,
             items: vec![ThreadItem::untimed(ThreadItemPayload::UserMessage {

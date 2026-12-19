@@ -35,6 +35,7 @@ async fn compaction_persists_resume_metadata_and_companion_records() {
         observation_clock_floor_ms: None,
         next_item_ordinal: None,
         rejected_audio_file_ids: Default::default(),
+        spawn_environment_grant: None,
 
         dynamic_tools: Some(Box::new(DynamicToolsSnapshot {
             thread_id: session.thread_id(),
@@ -197,6 +198,7 @@ async fn compaction_persists_resume_metadata_and_companion_records() {
             items.push(RolloutItem::EventMsg(EventMsg::TurnComplete(
                 TurnCompleteEvent {
                     root_turn_id: None,
+                    client_turn_id: None,
                     turn_id,
                     last_agent_message: None,
                     error: None,

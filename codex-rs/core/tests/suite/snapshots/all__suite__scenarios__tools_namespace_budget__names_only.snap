@@ -1,0 +1,51 @@
+---
+source: core/tests/suite/scenarios_tools_namespace_budget.rs
+expression: "context_snapshot::format_request_history_snapshot(scenario, &requests,\n&ContextSnapshotOptions::default().rewrite_known_segments(),)"
+---
+Scenario: A crowded tool catalog retains every namespace, discovers a late namespace, and stays unchanged on follow-up.
+
+## Window 1
+-- request 1 (turn) --
+00:message/developer:
+    <MODEL_INSTRUCTIONS>
+01:message/developer:
+    <MODEL_INSTRUCTIONS>
+02:message/developer:
+    <MODEL_INSTRUCTIONS>
+03:message/developer[2]:
+    [01] <PERMISSIONS_INSTRUCTIONS>
+    [02] <tools>
+        Deferred tool namespaces:
+        - service_00
+        - service_01
+        - service_02
+        - service_03
+        - service_04
+        - service_05
+        - service_06
+        - service_07
+        - service_08
+        - service_09
+        - service_10
+        - service_11
+        - service_12
+        - service_13
+        - service_14
+        - service_15
+        - service_16
+        - service_17
+        - service_18
+        - zulu_travel
+        </tools>
+04:message/user:
+    <ENVIRONMENT_CONTEXT>
+05:message/user:
+    Find the record search tool for Zulu Travel.
+-- request 2 (turn) --
+06:tool_search_call
+07:tool_search_output
+-- request 3 (turn) --
+08:message/assistant:
+    Zulu Travel provides a record search tool.
+09:message/user:
+    Are the same services still available?

@@ -1,6 +1,5 @@
 ---
 source: core/tests/suite/model_visible_layout.rs
-assertion_line: 599
 expression: "format_labeled_requests_snapshot(\"First post-resume turn where resumed config model differs from rollout and personality changes.\",\n&[(\"Last Request Before Resume\", &initial_request),\n(\"First Request After Resume\", &resumed_request),])"
 ---
 Scenario: First post-resume turn where resumed config model differs from rollout and personality changes.
@@ -18,6 +17,7 @@ Scenario: First post-resume turn where resumed config model differs from rollout
     [02] <PERMISSIONS_INSTRUCTIONS>
     [03] <tools>
         Deferred tool namespaces:
+        - message_user: Ask the user questions.
         - multi_agent_v1: Tools for spawning and managing sub-agents.
         </tools>
 04:message/user:
@@ -38,6 +38,7 @@ Scenario: First post-resume turn where resumed config model differs from rollout
     [02] <PERMISSIONS_INSTRUCTIONS>
     [03] <tools>
         Deferred tool namespaces:
+        - message_user: Ask the user questions.
         - multi_agent_v1: Tools for spawning and managing sub-agents.
         </tools>
 04:message/user:
@@ -88,5 +89,7 @@ Scenario: First post-resume turn where resumed config model differs from rollout
     <PERMISSIONS_INSTRUCTIONS>
 11:message/user:
     <ENVIRONMENT_CONTEXT>
-12:message/user:
+12:message/developer:
+    <model_catalog_change>The subagent model catalog changed. Earlier listings are stale. Call list_agent_mo... before selecting an override.</model_catalog_change> [hash=14160b27c0dd6da7]
+13:message/user:
     resume and change personality

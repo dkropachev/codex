@@ -1,24 +1,23 @@
 ---
 source: core/tests/suite/scenarios_agent_message_board_remote.rs
-assertion_line: 376
 expression: "context_snapshot::format_context_snapshot(\"Permission discovery preserves legacy output, exposes reply-only access, and returns a denied post before an allowed reply.\",\n&bodies.iter().map(SnapshotEntry::body).collect::<Vec<_>>(),\n&ContextSnapshotOptions::default().rewrite_known_segments(),)"
 ---
 Scenario: Permission discovery preserves legacy output, exposes reply-only access, and returns a denied post before an allowed reply.
 
 ## Window 1
 -- request 1 (request) --
-00:additional_tools/developer (3; hash=1edd4973b3e511c7):
-        - namespace/functions; hash=0f277c1a2b80f4d8
+00:additional_tools/developer (4; hash=411e5a3dd2110cfc):
+        - namespace/functions; hash=0fd0b8b78d51899b
           - function/exec_command
           - function/write_stdin
-          - function/request_user_input
           - function/request_user_input_async
           - custom/apply_patch
           - function/view_image
+          - function/list_agent_models
         - namespace/clock: Tools for reading and waiting on time.; hash=a80435c7a3a3943f
           - function/curr_time
           - function/sleep
-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=073167f925075b58
+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=e759df66e2dea7b6
           - function/create_channel
           - function/followup_task
           - function/get_channels
@@ -34,14 +33,19 @@ Scenario: Permission discovery preserves legacy output, exposes reply-only acces
           - function/subscribe
           - function/unsubscribe
           - function/wait_agent
+        - tool_search: # Tool discovery  Searches over deferred tool metadata with BM25 and exposes matching tools for t...; args=[limit, query]; hash=b573ed69c0b0e6c7
 01:message/developer:
     <MODEL_INSTRUCTIONS>
 02:message/developer:
     <MODEL_INSTRUCTIONS>
 03:message/developer:
     <MODEL_INSTRUCTIONS>
-04:message/developer:
-    <PERMISSIONS_INSTRUCTIONS>
+04:message/developer[2]:
+    [01] <PERMISSIONS_INSTRUCTIONS>
+    [02] <tools>
+        Deferred tool namespaces:
+        - message_user: Ask the user questions.
+        </tools>
 05:message/developer:
     <MULTI_AGENT_ROLE>
 06:message/developer:
