@@ -18,6 +18,10 @@ runs:
       run: |
         echo "TARGET=$PACKAGE_TARGET" >>"$GITHUB_ENV"
         echo "VERSION=$PACKAGE_VERSION" >>"$GITHUB_ENV"
+        if [[ "$PACKAGE_TARGET" == 'x86_64-unknown-linux-musl' && -z "${CARGO_BUILD_JOBS:-}" ]]; then
+          # Leave headroom for the runner during the musl release build.
+          echo 'CARGO_BUILD_JOBS=2' >>"$GITHUB_ENV"
+        fi
     - name: Read pinned Rust toolchain
       id: toolchain
       shell: bash
