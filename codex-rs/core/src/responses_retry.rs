@@ -247,10 +247,11 @@ pub(crate) async fn handle_response_stream_error(
 fn should_report_first_websocket_retry(err: &CodexErr, delay: Duration) -> bool {
     err.retry_after().is_some()
         && delay >= LONG_RETRY_WAIT
-        && matches!(
-            err.details(),
-            CodexErrorDetails::RetryLimit(limit) if limit.status == StatusCode::TOO_MANY_REQUESTS
-        )
+        && match err.details() {
+            CodexErrorDetails::ServerOverloaded => true,
+            CodexErrorDetails::RetryLimit(limit) => limit.status == StatusCode::TOO_MANY_REQUESTS,
+            _ => false,
+        }
 }
 
 fn log_retry(

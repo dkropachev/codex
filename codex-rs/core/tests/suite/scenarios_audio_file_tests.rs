@@ -553,13 +553,15 @@ async fn successive_tool_audio_batches_compact_within_one_turn(
             "Listen to both batches.",
         )]))
         .await?;
-    // 58 clips fit. Six more trigger preflight. With a low duration from
-    // the store, two more fit locally but Responses rejects 60 and 59.
-    let added = if underestimated { 2 } else { 6 };
+    // Keep each output within its own token limit. The combined 64 clips
+    // trigger preflight. With a low duration from the store, Responses instead
+    // rejects the combined 60 and 59 clips before accepting 58.
+    let first_count = 40;
+    let added = if underestimated { 20 } else { 24 };
     let wav = super::super::audio_truncation::pcm_wav_data_url_at_rate(
         /*sample_rate*/ 100, /*sample_count*/ 2_400,
     );
-    for count in [58, added] {
+    for count in [first_count, added] {
         let call = wait_for_event_match(&test.codex, |event| match event {
             EventMsg::DynamicToolCallRequest(call) => Some(call.clone()),
             _ => None,
@@ -612,11 +614,14 @@ async fn successive_tool_audio_batches_compact_within_one_turn(
         let removed = if underestimated {
             index.saturating_sub(2).min(2)
         } else if index > 1 {
-            added
+            first_count + added - 58
         } else {
             0
         };
-        for (id, original, retained) in [("first", 58, 58 - removed), ("second", added, added)] {
+        for (id, original, retained) in [
+            ("first", first_count, first_count - removed),
+            ("second", added, added),
+        ] {
             if id == "second" && index == 1 {
                 continue;
             }

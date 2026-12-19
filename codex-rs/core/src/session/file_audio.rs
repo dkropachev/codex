@@ -33,9 +33,28 @@ use crate::session::Session;
 #[derive(Clone, Debug, Default)]
 pub(crate) struct FileAudioDurations(BTreeMap<String, Duration>);
 
+fn can_use_audio_cache() -> bool {
+    matches!(
+        tokio::runtime::Handle::try_current().map(|handle| handle.runtime_flavor()),
+        Ok(tokio::runtime::RuntimeFlavor::MultiThread)
+    )
+}
+
 impl FileAudioDurations {
     pub(crate) fn tokens(&self, file_id: &str) -> usize {
         estimate_file_audio_tokens(self.0.get(file_id).copied())
+    }
+
+    pub(crate) fn reference_tokens(&self, audio: &AudioReference) -> usize {
+        match audio {
+            AudioReference::File { file_id } => self.tokens(file_id),
+            AudioReference::Inline { .. } if can_use_audio_cache() => {
+                codex_utils_audio::estimate_tool_audio_tokens(audio)
+            }
+            AudioReference::Inline { .. } => {
+                codex_utils_audio::estimate_tool_audio_tokens_without_cache(audio)
+            }
+        }
     }
 
     /// Reserve the full per-recording allowance when duration is unavailable.
@@ -46,10 +65,7 @@ impl FileAudioDurations {
                 u64::try_from(scaled.div_ceil(1_000_000_000)).unwrap_or(u64::MAX)
             }),
             AudioReference::Inline { audio_url } => {
-                if matches!(
-                    tokio::runtime::Handle::try_current().map(|h| h.runtime_flavor()),
-                    Ok(tokio::runtime::RuntimeFlavor::MultiThread)
-                ) {
+                if can_use_audio_cache() {
                     codex_utils_audio::cached_audio_sample_count(audio_url)
                 } else {
                     codex_utils_audio::audio_sample_count(audio_url)
@@ -78,6 +94,7 @@ type MeasuredPart = (FunctionCallOutputContentItem, usize, Option<PreparedAudio>
 
 pub(super) async fn prepare_new_item(
     envelope: &mut ResponseItemEnvelope,
+    durations: Arc<FileAudioDurations>,
     store: Option<&dyn AttachmentStore>,
     thread_id: &str,
     ephemeral: bool,
@@ -104,7 +121,7 @@ pub(super) async fn prepare_new_item(
         && metadata.history_truncation_token_limit.is_none();
     let parts = std::mem::take(parts);
     let Ok((mut admitted, repair_limit)) = tokio::task::spawn_blocking(move || {
-        admit_tool_audio(parts, limit, preserve_producer_limit)
+        admit_tool_audio(parts, &durations, limit, preserve_producer_limit)
     })
     .await
     else {
@@ -165,6 +182,7 @@ pub(super) async fn prepare_new_item(
 
 fn admit_tool_audio(
     parts: Vec<FunctionCallOutputContentItem>,
+    durations: &FileAudioDurations,
     history_limit: usize,
     preserve_producer_limit: bool,
 ) -> (Vec<MeasuredPart>, usize) {
@@ -187,8 +205,8 @@ fn admit_tool_audio(
                 }
             },
             FunctionCallOutputContentItem::InputAudio {
-                audio: AudioReference::File { .. },
-            } => estimate_file_audio_tokens(/*duration*/ None),
+                audio: AudioReference::File { file_id },
+            } => durations.tokens(file_id),
             _ => 0,
         };
         (part, charge, prepared)

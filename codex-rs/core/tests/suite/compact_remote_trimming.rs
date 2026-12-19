@@ -18,9 +18,15 @@ fn compact_response() -> String {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn remote_compact_v2_trims_aggregate_audio_before_summarizing() -> Result<()> {
     skip_if_no_network!(Ok(()));
+    // The older recording fits by itself in the retained per-item budget.
+    let store = Arc::new(TestAudioDurationStore {
+        tool_duration_ms: Some(900_000),
+        ..Default::default()
+    });
     let harness = TestCodexHarness::with_auto_env_builder(
         test_codex()
             .with_auth(CodexAuth::create_dummy_chatgpt_auth_for_testing())
+            .with_image_store(store)
             .with_model_info_override("gpt-5.5", |model| {
                 model.input_modalities.push(InputModality::Audio);
             }),
@@ -29,7 +35,7 @@ async fn remote_compact_v2_trims_aggregate_audio_before_summarizing() -> Result<
     let message: ResponseItem = serde_json::from_value(json!({
         "type": "message", "role": "user", "content": [
             {"type": "input_text", "text": "Two recordings"},
-            {"type": "input_audio", "file_id": "older"},
+            {"type": "input_audio", "file_id": "file_tool_audio"},
             {"type": "input_audio", "file_id": "newer"}
         ]
     }))?;
@@ -66,8 +72,16 @@ async fn remote_compact_v2_trims_aggregate_audio_before_summarizing() -> Result<
 
     let requests = mock.requests();
     assert_eq!(requests.len(), 3);
-    for (index, (request, id)) in requests.iter().zip(["newer", "older", "older"]).enumerate() {
-        assert_eq!(request.message_input_audio_file_ids("user"), [id]);
+    for (index, (request, id)) in requests
+        .iter()
+        .zip(["newer", "file_tool_audio", "file_tool_audio"])
+        .enumerate()
+    {
+        assert_eq!(
+            request.message_input_audio_file_ids("user"),
+            [id],
+            "request {index}"
+        );
         assert!(request.body_contains_text("Two recordings"));
         assert_eq!(
             request.inputs_of_type("compaction_trigger").len(),

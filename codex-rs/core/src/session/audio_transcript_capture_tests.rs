@@ -343,6 +343,11 @@ async fn interrupt_during_transcription_keeps_the_completed_tool_result(during_s
 #[tokio::test]
 async fn cancelled_step_still_recovers_preloaded_tool_audio() {
     let (session, mut turn) = make_session_and_context().await;
+    session.state.lock().await.history.file_audio_durations =
+        Arc::new(file_audio::FileAudioDurations::with_durations_for_test([(
+            "file_cached".to_owned(),
+            std::time::Duration::from_secs(/*secs*/ 1),
+        )]));
     Arc::make_mut(&mut turn.config)
         .features
         .enable(codex_features::Feature::FileBackedToolAudio)

@@ -145,6 +145,10 @@ fn paste_into_preview(terminal: &mut PtyCodex) -> Result<()> {
             .map(str::trim_end)
             .collect::<Vec<_>>()
             .join("\n")
+            .replace(
+                concat!("OpenAI Codex (v", env!("CARGO_PKG_VERSION"), ")"),
+                "OpenAI Codex (v0.0.0)"
+            )
     );
     Ok(())
 }

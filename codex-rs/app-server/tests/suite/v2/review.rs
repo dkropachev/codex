@@ -386,7 +386,11 @@ async fn review_start_with_detached_delivery_returns_new_thread_id() -> Result<(
     .await;
 
     let codex_home = TempDir::new()?;
-    create_config_toml(codex_home.path(), &server.uri())?;
+    MockResponsesConfig::new(&server.uri())
+        .with_provider_name("Mock provider")
+        .disable_feature(Feature::ShellSnapshot)
+        .disable_feature(Feature::OmitSkillDescriptions)
+        .write(codex_home.path())?;
     let colliding_skill_dir = codex_home.path().join("skills/review-agent-collision");
     std::fs::create_dir_all(&colliding_skill_dir)?;
     std::fs::write(

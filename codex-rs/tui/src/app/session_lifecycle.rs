@@ -1740,9 +1740,6 @@ impl App {
                 .blank_sessions
                 .insert(thread_id, started.clone());
         }
-        // Unsubscribe before draining so a final interrupted turn restores its queued input.
-        self.detach_current_thread_for_navigation(app_server, Some(thread_id))
-            .await;
         let attached = self
             .replace_chat_widget_with_account(
                 tui,

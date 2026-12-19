@@ -4352,13 +4352,21 @@ async fn manual_local_compaction_retries_only_when_the_error_allows_it() -> Resu
 
     let overload = wiremock::ResponseTemplate::new(503)
         .set_body_json(json!({ "error": { "code": "server_is_overloaded" } }));
-    for (failure, expected_requests) in [
-        (invalid_request_response("invalid compact input"), 1),
-        (overload.clone(), 1),
-        (overload.insert_header("Retry-After", "0"), 2),
+    let completed = sse_response(sse(vec![
+        ev_assistant_message("summary", "Compacted history."),
+        ev_completed("compact"),
+    ]));
+    for (failure, should_retry) in [
+        (invalid_request_response("invalid compact input"), false),
+        (overload.clone(), true),
+        (overload.insert_header("Retry-After", "0"), true),
     ] {
         let server = start_mock_server().await;
-        let requests = responses::mount_response_handler(&server, move |_| failure.clone()).await;
+        let mut replies = vec![failure];
+        if should_retry {
+            replies.push(completed.clone());
+        }
+        let requests = responses::mount_response_sequence(&server, replies).await;
         let mut provider = local_compaction_provider(&server);
         provider.request_max_retries = Some(0);
         provider.stream_max_retries = Some(1);
@@ -4372,7 +4380,7 @@ async fn manual_local_compaction_retries_only_when_the_error_allows_it() -> Resu
             matches!(event, EventMsg::TurnComplete(_))
         })
         .await;
-        assert_eq!(requests.requests().len(), expected_requests);
+        assert_eq!(requests.requests().len(), 1 + usize::from(should_retry));
     }
     Ok(())
 }

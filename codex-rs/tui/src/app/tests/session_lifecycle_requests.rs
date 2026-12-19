@@ -3529,7 +3529,11 @@ async fn cloud_resume_picker_case(prefix: Option<&'static str>) -> Result<()> {
             .to_owned()
     };
     let highlighted = if prefix.is_some() {
-        for _ in 0..2 {
+        // Recovered questions share the same navigation stack as queued prompts.
+        for _ in 0..8 {
+            if app.chat_widget.queued_user_message_texts().is_empty() {
+                break;
+            }
             app.chat_widget.apply_external_edit(String::new());
             app.chat_widget
                 .handle_key_event(KeyEvent::new(KeyCode::Up, KeyModifiers::ALT));

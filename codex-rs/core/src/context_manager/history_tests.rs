@@ -107,6 +107,7 @@ fn standalone_tool_audio_transcripts_preserve_the_tool_namespace() {
             file_audio_transcripts: [("recording-file".to_owned(), Arc::from(transcript))].into(),
             inline_audio_transcripts: vec![None],
             tool_audio_budget_applied: true,
+            tool_audio_tokens: Some(20),
             ..Default::default()
         }),
     });
@@ -161,6 +162,7 @@ fn tool_audio_evidence_deduplicates_files_and_reports_one_budget_omission() {
         omitted_tool_audio_transcripts: ["omitted".to_owned(), "also-omitted".to_owned()].into(),
         inline_audio_transcripts: vec![Some("Inline speech.".into()), None],
         tool_audio_budget_applied: true,
+        tool_audio_tokens: Some(80),
         ..Default::default()
     };
     let mut history = ContextManager::default();

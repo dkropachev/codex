@@ -72,7 +72,6 @@ use codex_protocol::protocol::TokenUsageInfo;
 use codex_protocol::protocol::TurnContextItem;
 use codex_protocol::protocol::WorldStateItem;
 use codex_thread_context_ids::ThreadContextIds;
-use codex_utils_audio::estimate_tool_audio_tokens;
 use codex_utils_cache::BlockingLruCache;
 use codex_utils_cache::sha1_digest;
 use codex_utils_output_truncation::TruncationPolicy;
@@ -924,10 +923,11 @@ impl ContextManager {
                 bound_model_context_call_id(&mut item);
                 bound_model_context_output_item(
                     item,
+                    &self.file_audio_durations,
                     metadata.and_then(|metadata| metadata.tool_audio_tokens),
                 )
             } else {
-                Self::process_item(item, policy)
+                self.process_item(item, policy)
             },
             metadata: metadata.cloned(),
         };
@@ -1486,7 +1486,7 @@ impl ContextManager {
             .map(|index| index + 1);
     }
 
-    fn process_item(item: &ResponseItem, policy: TruncationPolicy) -> ResponseItem {
+    fn process_item(&self, item: &ResponseItem, policy: TruncationPolicy) -> ResponseItem {
         let mut item = item.clone();
         bound_model_context_call_id(&mut item);
         let policy_with_serialization_budget =
@@ -1501,9 +1501,13 @@ impl ContextManager {
                 truncate_function_output_payload(
                     output,
                     policy_with_serialization_budget,
-                    estimate_tool_audio_tokens,
+                    |audio| self.file_audio_durations.reference_tokens(audio),
                 );
-                bound_model_context_output_item(item, /*audio_tokens*/ None)
+                bound_model_context_output_item(
+                    item,
+                    &self.file_audio_durations,
+                    /*audio_tokens*/ None,
+                )
             }
             ResponseItem::AdditionalTools { .. }
             | ResponseItem::Message { .. }
@@ -1595,10 +1599,11 @@ impl ContextManager {
 
 fn bound_model_context_output_item(
     mut item: ResponseItem,
+    durations: &FileAudioDurations,
     audio_tokens: Option<usize>,
 ) -> ResponseItem {
     let estimate = |item: &ResponseItem| {
-        let estimated = estimate_item_token_count(item);
+        let estimated = estimate_item_token_count_with_audio(item, durations);
         let Some(audio_tokens) = audio_tokens else {
             return estimated;
         };
@@ -1610,14 +1615,17 @@ fn bound_model_context_output_item(
         let FunctionCallOutputBody::ContentItems(parts) = &output.body else {
             return estimated;
         };
-        let unmeasured = parts.iter().fold(/*init*/ 0_usize, |sum, part| match part {
-            FunctionCallOutputContentItem::InputAudio { audio } => {
-                sum.saturating_add(estimate_tool_audio_tokens(audio))
-            }
-            _ => sum,
+        let fallback_tokens = parts.iter().fold(0_usize, |sum, part| {
+            let FunctionCallOutputContentItem::InputAudio { audio } = part else {
+                return sum;
+            };
+            sum.saturating_add(durations.reference_tokens(audio))
         });
+        if fallback_tokens == 0 {
+            return estimated;
+        }
         estimated
-            .saturating_sub(i64::try_from(unmeasured).unwrap_or(i64::MAX))
+            .saturating_sub(i64::try_from(fallback_tokens).unwrap_or(i64::MAX))
             .saturating_add(i64::try_from(audio_tokens).unwrap_or(i64::MAX))
     };
     if estimate(&item) <= i64::try_from(MAX_MODEL_CONTEXT_ITEM_TOKENS).unwrap_or(i64::MAX) {
@@ -2072,10 +2080,7 @@ fn estimate_audio_reference_bytes(
     audio: &AudioReference,
     audio_durations: &FileAudioDurations,
 ) -> i64 {
-    let tokens = match audio {
-        AudioReference::Inline { .. } => estimate_tool_audio_tokens(audio),
-        AudioReference::File { file_id } => audio_durations.tokens(file_id),
-    };
+    let tokens = audio_durations.reference_tokens(audio);
     i64::try_from(approx_bytes_for_tokens(tokens)).unwrap_or(i64::MAX)
 }
 

@@ -151,6 +151,7 @@ async fn prepared_tool_output(
     };
     prepare_new_item(
         &mut item,
+        Arc::default(),
         Some(&codex_attachment_store::InlineAttachmentStore),
         "thread",
         /*ephemeral*/ false,
@@ -231,6 +232,10 @@ async fn producer_bounded_audio_keeps_siblings_after_a_transcript_miss() {
 
     prepare_new_item(
         &mut envelope,
+        Arc::new(FileAudioDurations::with_durations_for_test([(
+            "file_healthy_clip".to_owned(),
+            Duration::from_secs(/*secs*/ 1),
+        )])),
         Some(&codex_attachment_store::InlineAttachmentStore),
         "thread",
         /*ephemeral*/ false,

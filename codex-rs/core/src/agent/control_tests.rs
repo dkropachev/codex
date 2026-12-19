@@ -379,6 +379,7 @@ async fn fresh_child_retains_the_transcript_with_an_inherited_tool_recording() {
     metadata.retain_in_children = Some(true);
     metadata.history_truncation_token_limit = Some(50);
     metadata.tool_audio_budget_applied = true;
+    metadata.tool_audio_tokens = Some(10);
     metadata.file_audio_transcripts.insert(
         file_id.to_owned(),
         Arc::from("Speech from the retained recording."),

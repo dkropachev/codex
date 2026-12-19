@@ -167,8 +167,16 @@ impl Session {
             codex_utils_audio::prepare_response_items(std::slice::from_mut(&mut envelope.item));
             return;
         }
+        let file_ids: BTreeSet<_> = envelope.item.file_audio_ids().cloned().collect();
+        let durations = if file_ids.is_empty() {
+            Arc::default()
+        } else {
+            file_audio::resolve(self, file_ids).await;
+            file_audio::snapshot(self).await
+        };
         let recordings = Box::pin(file_audio::prepare_new_item(
             envelope,
+            durations,
             file_backed.then_some(self.services.image_store.as_ref()),
             thread_id,
             turn.config.ephemeral,
