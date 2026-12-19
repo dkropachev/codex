@@ -15,13 +15,13 @@ Settings:
   stream: true
   stream_options: {"reasoning_summary_delivery":"sequential_cutoff"}
   tool_choice: "auto"
-  tools (6; hash=c062fbb703fe0485):
+  tools (6; hash=45cbb23b56a0d7cf):
     - function/exec_command: Runs a command in a PTY, returning output or a session ID for ongoing interaction.; args=[cmd, justification, login, max_output_tokens, prefix_rule, sandbox_permissions, shell, tty, workdir, yield_time_ms]; hash=24f4b6739dd5d940
     - function/write_stdin: Writes characters to an existing unified exec session and returns recent output.; args=[chars, max_output_tokens, session_id, yield_time_ms]; hash=7fb62d8a3e2df4e2
-    - namespace/message_user: Ask the user questions.; hash=153f54647537e468
+    - namespace/message_user: Ask the user questions.; hash=78bf911cfc6a220d
       - function/request_user_input
     - function/view_image: View a local image file from the filesystem when visual inspection is needed. Use this for images...; args=[path]; hash=1908de9c0be7118a
-    - namespace/multi_agent_v1: Tools for spawning and managing sub-agents.; hash=94c598b3c6ca141b
+    - namespace/multi_agent_v1: Tools for spawning and managing sub-agents.; hash=b6b9db21dc73c33e
       - function/close_agent
       - function/resume_agent
       - function/send_input

@@ -8,7 +8,11 @@ Scenario: Tool search finds a namespace omitted from the names-only hint, and th
 -- request 1 (turn) --
 00:message/developer:
     <MODEL_INSTRUCTIONS>
-01:message/developer[2]:
+01:message/developer:
+    <MODEL_INSTRUCTIONS>
+02:message/developer:
+    <MODEL_INSTRUCTIONS>
+03:message/developer[2]:
     [01] <PERMISSIONS_INSTRUCTIONS>
     [02] <tools>
         Deferred tool namespaces:
@@ -32,15 +36,15 @@ Scenario: Tool search finds a namespace omitted from the names-only hint, and th
         - service_17_workspace_records_and_document_search
         ... 2 additional namespaces omitted.
         </tools>
-02:message/user:
+04:message/user:
     <ENVIRONMENT_CONTEXT>
-03:message/user:
+05:message/user:
     Find the record search tool for Zulu Travel.
 -- request 2 (turn) --
-04:tool_search_call
-05:tool_search_output
+06:tool_search_call
+07:tool_search_output
 -- request 3 (turn) --
-06:message/assistant:
+08:message/assistant:
     Zulu Travel provides a record search tool.
-07:message/user:
+09:message/user:
     Are the same services still available?

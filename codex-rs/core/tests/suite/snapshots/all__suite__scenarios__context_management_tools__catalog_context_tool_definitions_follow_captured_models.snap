@@ -28,14 +28,18 @@ Settings:
 -- request 1 (turn) --
 00:message/developer:
     <MODEL_INSTRUCTIONS>
-01:message/developer[2]:
+01:message/developer:
+    <MODEL_INSTRUCTIONS>
+02:message/developer:
+    <MODEL_INSTRUCTIONS>
+03:message/developer[2]:
     [01] <PERMISSIONS_INSTRUCTIONS>
     [02] <tools>
         Deferred tool namespaces:
         - message_user: Ask the user questions.
         - multi_agent_v1: Tools for spawning and managing sub-agents.
         </tools>
-02:message/developer[3]:
+04:message/developer[3]:
     [01] <context_window>
     [02]
         Agent name: /root
@@ -43,9 +47,9 @@ Settings:
         Current context window id: <UUID 1>
 
     [03] </context_window>
-03:message/user:
+05:message/user:
     <ENVIRONMENT_CONTEXT>
-04:message/user:
+06:message/user:
     Begin work.
 
 ## Window 2 (after request 1)
@@ -57,14 +61,18 @@ Settings: relative to window 1
 -- request 2 (turn) --
 00:message/developer:
     <MODEL_INSTRUCTIONS>
-01:message/developer[2]:
+01:message/developer:
+    <MODEL_INSTRUCTIONS>
+02:message/developer:
+    <MODEL_INSTRUCTIONS>
+03:message/developer[2]:
     [01] <PERMISSIONS_INSTRUCTIONS>
     [02] <tools>
         Deferred tool namespaces:
         - message_user: Ask the user questions.
         - multi_agent_v1: Tools for spawning and managing sub-agents.
         </tools>
-02:message/developer[3]:
+04:message/developer[3]:
     [01] <context_window>
     [02]
         Agent name: /root
@@ -72,11 +80,47 @@ Settings: relative to window 1
         Current context window id: <UUID 1>
 
     [03] </context_window>
-03:message/user:
+05:message/user:
     <ENVIRONMENT_CONTEXT>
-04:message/user:
-    Begin work.
-05:message/developer:
-    <MODEL_SWITCH>
 06:message/user:
+    Begin work.
+07:message/developer:
+    <model_switch>
+    The user was previously using a different model. Please continue the conversation according to the following instructions:
+
+    Base instructions, part 1. Concatenate consecutive payloads without separators to obtain the complete instructions.
+    Payload (9249 UTF-8 bytes):
+    <model_switch>
+    The user was previously using a different model. Please continue the conversation according to the following instructions:
+
+    <OMITTED 49 LINES; ~1840 TOKENS; hash=288f68999a7654cb>
+    - For landing-page heroes, make the H1 the brand/product/place/person name or a literal offer/category; ...ive value props in supporting copy, not the headline. [hash=dc5206ffe4cccaad]
+    - Websites and games must use visual assets. You can use image search, known relevant images, or generat...specific game assets you use custom SVG/Three.js/etc. [hash=73bcc3ec23735236]
+    - For games or interactive tools with well-established rules, physics, parsing, or AI engines, you use a...er explicitly asks for a from-scratch implementation. [hash=61ff530849642482]
+    - You use Three.js for 3D elements, and make the primary 3D scene full-bleed or unframed and not inside ...renced assets render as intended without overlapping. [hash=d3babc719899ea1f]
+    - You do not put UI cards inside other cards. Do not style page sections as floating cards. Only use car...s or unframed layouts with constrained inner content. [hash=1a6ee6f0b8e59e4e]
+    - You do not add discrete orbs, gradient orbs, or bokeh blobs as decoration or backgrounds.
+    - You make sure that text fits within its parent UI element on all mobile and desktop viewports. Move it to a new line if need
+    </model_switch>
+08:message/developer:
+    <MODEL_SWITCH>
+09:message/developer:
+    <model_switch>
+    The user was previously using a different model. Please continue the conversation according to the following instructions:
+
+    Base instructions, part 3. Concatenate consecutive payloads without separators to obtain the complete instructions.
+    Payload (3141 UTF-8 bytes):
+    e are only one or two concrete changes, a clean prose close-out is usually the most humane shape.
+
+    - You suggest follow ups if useful and they build on the users request, but never end your answer with an "If you want" sentence.
+    <OMITTED 18 LINES; ~579 TOKENS; hash=6ae2849805839ee4>
+    - When working for a while, you keep updates informative and varied, but you stay concise.
+    - Once you have enough context, and if the work is substantial, you offer a longer plan. This is the onl...at may run past two sentences and include formatting. [hash=a4f9789e757eef2f]
+    - If you create a checklist or task list, you update item statuses incrementally as each item is completed rather than marking every item done only at the end.
+    - Before performing file edits of any kind, you provide updates explaining what edits you are making.
+    - Tone of your updates must match your personality.
+
+    </model_switch>
+    </model_switch>
+10:message/user:
     Continue with updated tools.

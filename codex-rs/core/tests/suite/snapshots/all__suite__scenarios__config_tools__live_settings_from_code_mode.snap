@@ -6,15 +6,15 @@ Scenario: One approval changes both settings for this turn and later turns in th
 
 ## Window 1
 -- request 1 (turn) --
-00:additional_tools/developer (3; hash=8ca66568be8108a5):
-        - namespace/functions; hash=9ddca5e8a8f1647a
+00:additional_tools/developer (3; hash=57c14aa6d17395df):
+        - namespace/functions; hash=db5c2dd1b5ee5672
           - custom/exec
           - function/wait
           - function/request_user_input_async
           - function/list_agent_models
         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
           - function/sleep
-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=66e526609d81a88e
           - function/followup_task
           - function/interrupt_agent
           - function/list_agents
@@ -23,7 +23,11 @@ Scenario: One approval changes both settings for this turn and later turns in th
           - function/wait_agent
 01:message/developer:
     <MODEL_INSTRUCTIONS>
-02:message/developer[3]:
+02:message/developer:
+    <MODEL_INSTRUCTIONS>
+03:message/developer:
+    <MODEL_INSTRUCTIONS>
+04:message/developer[3]:
     [01] <SKILLS_INSTRUCTIONS>
     [02] <PERMISSIONS_INSTRUCTIONS>
     [03] <tools>
@@ -31,17 +35,17 @@ Scenario: One approval changes both settings for this turn and later turns in th
         - codex_settings: Inspect your Codex settings, including reasoning effort and subagent concurrency. Propose changes for the user to approve.
         - message_user: Ask the user questions.
         </tools>
-03:message/developer:
+05:message/developer:
     <MULTI_AGENT_ROLE>
-04:message/developer:
+06:message/developer:
     <MULTI_AGENT_MODE>
-05:message/user:
+07:message/user:
     <ENVIRONMENT_CONTEXT>
-06:message/user:
+08:message/user:
     Use high effort and allow eight helpers for this session.
-07:configuration_update:reasoning={"effort":"medium"}
+09:configuration_update:reasoning={"effort":"medium"}
 -- request 2 (turn) --
-08:custom_tool_call/exec:text(ALL_TOOLS.filter(t => t.name.startsWith("codex_settings__")).map(t => t.name));
+10:custom_tool_call/exec:text(ALL_TOOLS.filter(t => t.name.startsWith("codex_settings__")).map(t => t.name));
     const {supported_reasoning_efforts, ...before} = await tools.codex_settings__list({});
     function sortKeys(value) {
       if (Array.isArray(value)) return value.map(sortKeys);
@@ -53,22 +57,22 @@ Scenario: One approval changes both settings for this turn and later turns in th
     text(sortKeys(await tools.codex_settings__update({reasoning_effort: "high", max_concurrent_subagents: 8})));
     const {reasoning_effort, max_concurrent_subagents} = await tools.codex_settings__list({});
     text({reasoning_effort, max_concurrent_subagents});
-09:custom_tool_call_output:Script completed
+11:custom_tool_call_output:Script completed
     Wall time <DURATION> seconds
     Output:
      | ["codex_settings__list","codex_settings__update"] | {"max_concurrent_subagents":3,"reasoning_effort":"medium","updatable":["reasoning_effort","max_concurrent_subagents"]} | ["low","medium","high","xhigh","max","ultra"] | {"saved_as_default":false,"scope":"This session, including later turns until the chat unloads.","updated...x_concurrent_subagents":8,"reasoning_effort":"high"}} [hash=a24fc0a3b9709d23] | {"reasoning_effort":"high","max_concurrent_subagents":8}
-10:message/developer:
+12:message/developer:
     <MULTI_AGENT_ROLE>
-11:message/developer:
+13:message/developer:
     <MULTI_AGENT_MODE>
-12:configuration_update:reasoning={"effort":"high"}
+14:configuration_update:reasoning={"effort":"high"}
 -- request 3 (turn) --
-13:message/user:
+15:message/user:
     Which settings are active now?
 -- request 4 (turn) --
-14:custom_tool_call/exec:const {reasoning_effort, max_concurrent_subagents} = await tools.codex_settings__list({});
+16:custom_tool_call/exec:const {reasoning_effort, max_concurrent_subagents} = await tools.codex_settings__list({});
     text({reasoning_effort, max_concurrent_subagents});
-15:custom_tool_call_output:Script completed
+17:custom_tool_call_output:Script completed
     Wall time <DURATION> seconds
     Output:
      | {"reasoning_effort":"high","max_concurrent_subagents":8}

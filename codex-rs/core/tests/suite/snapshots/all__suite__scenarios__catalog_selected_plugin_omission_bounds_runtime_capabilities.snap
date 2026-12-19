@@ -36,7 +36,7 @@ Settings:
         - `r1` = `<PLUGINS_CACHE>/test`
         ### Available skills
         - final-check: (file: r0/final-check/SKILL.md)
-        <OMITTED 14 LINES; ~476 TOKENS; hash=bb3bd37d69ec24c4>
+        <OMITTED 14 LINES; ~578 TOKENS; hash=386337cb9ddef9f4>
           - If multiple skills apply, choose the minimal set that covers the request and state the order you'll use them.
           - Announce which skill(s) you're using and why (one short line). If you skip an obvious skill, say why.
         - Context hygiene:

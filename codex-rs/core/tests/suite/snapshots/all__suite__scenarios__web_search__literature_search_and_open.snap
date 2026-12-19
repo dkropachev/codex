@@ -27,20 +27,24 @@ Settings:
 -- request 1 (turn) --
 00:message/developer:
     <MODEL_INSTRUCTIONS>
-01:message/developer[2]:
+01:message/developer:
+    <MODEL_INSTRUCTIONS>
+02:message/developer:
+    <MODEL_INSTRUCTIONS>
+03:message/developer[2]:
     [01] <PERMISSIONS_INSTRUCTIONS>
     [02] <tools>
         Deferred tool namespaces:
         - message_user: Ask the user questions.
         - multi_agent_v1: Tools for spawning and managing sub-agents.
         </tools>
-02:message/user:
+04:message/user:
     <ENVIRONMENT_CONTEXT>
-03:message/user:
+05:message/user:
     Find the FlashAttention-2 paper and open it to check the reported speedup.
 -- request 2 (turn) --
-04:function_call/web.run:{"literature_search_query":[{"domains":["arxiv.org"],"q":"FlashAttention-2"}]}
-05:function_call_output:[turn0academia0] FlashAttention-2 by Tri Dao
+06:function_call/web.run:{"literature_search_query":[{"domains":["arxiv.org"],"q":"FlashAttention-2"}]}
+07:function_call_output:[turn0academia0] FlashAttention-2 by Tri Dao
 -- request 3 (turn) --
-06:function_call/web.run:{"open":[{"ref_id":"turn0academia0"}]}
-07:function_call_output:FlashAttention-2 reports a 2x speedup over FlashAttention.
+08:function_call/web.run:{"open":[{"ref_id":"turn0academia0"}]}
+09:function_call_output:FlashAttention-2 reports a 2x speedup over FlashAttention.

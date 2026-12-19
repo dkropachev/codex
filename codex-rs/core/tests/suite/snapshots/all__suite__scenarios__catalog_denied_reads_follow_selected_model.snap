@@ -16,15 +16,15 @@ Settings:
   stream_options: {"reasoning_summary_delivery":"sequential_cutoff"}
   tool_choice: "auto"
 -- request 1 (request) --
-00:additional_tools/developer (3; hash=6e6bdcb1481b2cdc):
+00:additional_tools/developer (3; hash=e361d2d8126f0250):
         - namespace/functions; hash=0bb7e4ba75c9e8bf
           - function/exec_command
           - function/write_stdin
           - function/view_image
           - function/list_agent_models
-        - namespace/message_user: Ask the user questions.; hash=153f54647537e468
+        - namespace/message_user: Ask the user questions.; hash=78bf911cfc6a220d
           - function/request_user_input
-        - namespace/multi_agent_v1: Tools for spawning and managing sub-agents.; hash=0fa86590d898695f
+        - namespace/multi_agent_v1: Tools for spawning and managing sub-agents.; hash=99bde50fedd0bbb2
           - function/close_agent
           - function/resume_agent
           - function/send_input
@@ -57,15 +57,15 @@ Settings:
 Settings: relative to window 1
   model: "catalog-writable-roots-b"
 -- request 2 (request) --
-00:additional_tools/developer (3; hash=6e6bdcb1481b2cdc):
+00:additional_tools/developer (3; hash=e361d2d8126f0250):
         - namespace/functions; hash=0bb7e4ba75c9e8bf
           - function/exec_command
           - function/write_stdin
           - function/view_image
           - function/list_agent_models
-        - namespace/message_user: Ask the user questions.; hash=153f54647537e468
+        - namespace/message_user: Ask the user questions.; hash=78bf911cfc6a220d
           - function/request_user_input
-        - namespace/multi_agent_v1: Tools for spawning and managing sub-agents.; hash=0fa86590d898695f
+        - namespace/multi_agent_v1: Tools for spawning and managing sub-agents.; hash=99bde50fedd0bbb2
           - function/close_agent
           - function/resume_agent
           - function/send_input

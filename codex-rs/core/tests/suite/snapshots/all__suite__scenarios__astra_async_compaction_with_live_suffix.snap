@@ -6,15 +6,15 @@ Scenario: Astra compacts a completed launch-notes turn in the background. The us
 
 ## Window 1
 -- request 1 (request) --
-00:additional_tools/developer (3; hash=8ca66568be8108a5):
-        - namespace/functions; hash=9ddca5e8a8f1647a
+00:additional_tools/developer (3; hash=57c14aa6d17395df):
+        - namespace/functions; hash=db5c2dd1b5ee5672
           - custom/exec
           - function/wait
           - function/request_user_input_async
           - function/list_agent_models
         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
           - function/sleep
-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=66e526609d81a88e
           - function/followup_task
           - function/interrupt_agent
           - function/list_agents
@@ -23,97 +23,10 @@ Scenario: Astra compacts a completed launch-notes turn in the background. The us
           - function/wait_agent
 01:message/developer:
     <MODEL_INSTRUCTIONS>
-02:message/developer[3]:
-    [01] <PERMISSIONS_INSTRUCTIONS>
-    [02] <tools>
-        Deferred tool namespaces:
-        - message_user: Ask the user questions.
-        </tools>
-    [03] install_budget: 400 tokens remain.
+02:message/developer:
+    <MODEL_INSTRUCTIONS>
 03:message/developer:
-    <MULTI_AGENT_ROLE>
-04:message/developer:
-    <MULTI_AGENT_MODE>
-05:message/user:
-    <ENVIRONMENT_CONTEXT>
-06:message/user:
-    Draft the launch notes.
-07:message/developer:
-    cutoff_budget: 400 tokens remain.
-08:configuration_update:reasoning={"effort":"low"}
--- request 2 (request) --
-09:message/assistant:
-    I drafted the launch notes.
-10:compaction_trigger
-
-## Window 2 (after request 2: input diverged at item 10)
--- request 3 (request) --
-00:additional_tools/developer (3; hash=8ca66568be8108a5):
-        - namespace/functions; hash=9ddca5e8a8f1647a
-          - custom/exec
-          - function/wait
-          - function/request_user_input_async
-          - function/list_agent_models
-        - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-          - function/sleep
-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
-          - function/followup_task
-          - function/interrupt_agent
-          - function/list_agents
-          - function/send_message
-          - function/spawn_agent
-          - function/wait_agent
-01:message/developer:
     <MODEL_INSTRUCTIONS>
-02:message/developer[3]:
-    [01] <PERMISSIONS_INSTRUCTIONS>
-    [02] <tools>
-        Deferred tool namespaces:
-        - message_user: Ask the user questions.
-        </tools>
-    [03] install_budget: 400 tokens remain.
-03:message/developer:
-    <MULTI_AGENT_ROLE>
-04:message/developer:
-    <MULTI_AGENT_MODE>
-05:message/user:
-    <ENVIRONMENT_CONTEXT>
-06:message/user:
-    Draft the launch notes.
-07:message/developer:
-    cutoff_budget: 400 tokens remain.
-08:configuration_update:reasoning={"effort":"low"}
-09:message/assistant:
-    I drafted the launch notes.
-10:message/developer[3]:
-    [01] <COLLABORATION_MODE>
-    [02] cutoff_budget: 350 tokens remain.
-    [03] install_budget: 350 tokens remain.
-11:message/user:
-    Check who can finish the notes.
-
-## Window 3 (after request 3: input diverged at item 02)
--- request 4 (request) --
-00:additional_tools/developer (3; hash=8ca66568be8108a5):
-        - namespace/functions; hash=9ddca5e8a8f1647a
-          - custom/exec
-          - function/wait
-          - function/request_user_input_async
-          - function/list_agent_models
-        - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
-          - function/sleep
-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
-          - function/followup_task
-          - function/interrupt_agent
-          - function/list_agents
-          - function/send_message
-          - function/spawn_agent
-          - function/wait_agent
-01:message/developer:
-    <MODEL_INSTRUCTIONS>
-02:message/user:
-    Draft the launch notes.
-03:compaction:encrypted=true; chars=23; hash=159cfcb231cc70f0
 04:message/developer[3]:
     [01] <PERMISSIONS_INSTRUCTIONS>
     [02] <tools>
@@ -127,16 +40,115 @@ Scenario: Astra compacts a completed launch-notes turn in the background. The us
     <MULTI_AGENT_MODE>
 07:message/user:
     <ENVIRONMENT_CONTEXT>
-08:message/developer[3]:
+08:message/user:
+    Draft the launch notes.
+09:message/developer:
+    cutoff_budget: 400 tokens remain.
+10:configuration_update:reasoning={"effort":"low"}
+-- request 2 (request) --
+11:message/assistant:
+    I drafted the launch notes.
+12:compaction_trigger
+
+## Window 2 (after request 2: input diverged at item 12)
+-- request 3 (request) --
+00:additional_tools/developer (3; hash=57c14aa6d17395df):
+        - namespace/functions; hash=db5c2dd1b5ee5672
+          - custom/exec
+          - function/wait
+          - function/request_user_input_async
+          - function/list_agent_models
+        - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+          - function/sleep
+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=66e526609d81a88e
+          - function/followup_task
+          - function/interrupt_agent
+          - function/list_agents
+          - function/send_message
+          - function/spawn_agent
+          - function/wait_agent
+01:message/developer:
+    <MODEL_INSTRUCTIONS>
+02:message/developer:
+    <MODEL_INSTRUCTIONS>
+03:message/developer:
+    <MODEL_INSTRUCTIONS>
+04:message/developer[3]:
+    [01] <PERMISSIONS_INSTRUCTIONS>
+    [02] <tools>
+        Deferred tool namespaces:
+        - message_user: Ask the user questions.
+        </tools>
+    [03] install_budget: 400 tokens remain.
+05:message/developer:
+    <MULTI_AGENT_ROLE>
+06:message/developer:
+    <MULTI_AGENT_MODE>
+07:message/user:
+    <ENVIRONMENT_CONTEXT>
+08:message/user:
+    Draft the launch notes.
+09:message/developer:
+    cutoff_budget: 400 tokens remain.
+10:configuration_update:reasoning={"effort":"low"}
+11:message/assistant:
+    I drafted the launch notes.
+12:message/developer[3]:
     [01] <COLLABORATION_MODE>
     [02] cutoff_budget: 350 tokens remain.
     [03] install_budget: 350 tokens remain.
-09:message/user:
+13:message/user:
     Check who can finish the notes.
-10:message/assistant:
+
+## Window 3 (after request 3: input diverged at item 01)
+-- request 4 (request) --
+00:additional_tools/developer (3; hash=57c14aa6d17395df):
+        - namespace/functions; hash=db5c2dd1b5ee5672
+          - custom/exec
+          - function/wait
+          - function/request_user_input_async
+          - function/list_agent_models
+        - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
+          - function/sleep
+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=66e526609d81a88e
+          - function/followup_task
+          - function/interrupt_agent
+          - function/list_agents
+          - function/send_message
+          - function/spawn_agent
+          - function/wait_agent
+01:message/developer:
+    <MODEL_INSTRUCTIONS>
+02:message/developer:
+    <MODEL_INSTRUCTIONS>
+03:message/developer:
+    <MODEL_INSTRUCTIONS>
+04:message/user:
+    Draft the launch notes.
+05:compaction:encrypted=true; chars=23; hash=159cfcb231cc70f0
+06:message/developer[3]:
+    [01] <PERMISSIONS_INSTRUCTIONS>
+    [02] <tools>
+        Deferred tool namespaces:
+        - message_user: Ask the user questions.
+        </tools>
+    [03] install_budget: 400 tokens remain.
+07:message/developer:
+    <MULTI_AGENT_ROLE>
+08:message/developer:
+    <MULTI_AGENT_MODE>
+09:message/user:
+    <ENVIRONMENT_CONTEXT>
+10:message/developer[3]:
+    [01] <COLLABORATION_MODE>
+    [02] cutoff_budget: 350 tokens remain.
+    [03] install_budget: 350 tokens remain.
+11:message/user:
+    Check who can finish the notes.
+12:message/assistant:
     I will check who is available.
-11:function_call/collaboration.list_agents:{}
-12:function_call_output:{"agents":[{"agent_name":"/root","agent_status":"running"}]}
-13:message/developer[2]:
+13:function_call/collaboration.list_agents:{}
+14:function_call_output:{"agents":[{"agent_name":"/root","agent_status":"running"}]}
+15:message/developer[2]:
     [01] cutoff_budget: 325 tokens remain.
     [02] install_budget: 325 tokens remain.
