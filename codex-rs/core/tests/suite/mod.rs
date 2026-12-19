@@ -62,6 +62,7 @@ mod apply_patch_system_aliases;
 mod approvals;
 #[path = "approved_plan_tests.rs"]
 mod approved_plan;
+mod apps_catalog_persistence;
 mod audio_duration_store;
 mod audio_truncation;
 mod auth_recovery_policy;

@@ -1,6 +1,5 @@
 ---
 source: core/tests/suite/scenarios_incremental_tools_resume.rs
-assertion_line: 233
 expression: "context_snapshot::format_request_history_snapshot(\"A resumed legacy window retains its generated prefix; rebuilding the next window emits no incremental notice. A later update appends one developer notice, changed definitions, then the removal notice. Unchanged turns and another restart preserve that pair without duplication.\",\n&requests,\n&ContextSnapshotOptions::default().rewrite_known_segments().include_request_settings(),)"
 ---
 Scenario: A resumed legacy window retains its generated prefix; rebuilding the next window emits no incremental notice. A later update appends one developer notice, changed definitions, then the removal notice. Unchanged turns and another restart preserve that pair without duplication.
@@ -17,17 +16,17 @@ Settings:
   text: {"verbosity":"low"}
   tool_choice: "auto"
 -- request 1 (turn) --
-00:additional_tools/developer (2; hash=a8dd16f7e2fbeb52):
-        - namespace/functions; hash=f57e67aea9f6ef1e
+00:additional_tools/developer (2; hash=bc31320ef10ba19b):
+        - namespace/functions; hash=2d250c977a7c40db
           - custom/exec
           - function/wait
           - function/exec_command
           - function/write_stdin
-          - function/request_user_input
           - function/new_context
           - function/get_context_remaining
           - custom/apply_patch
           - function/view_image
+          - function/list_agent_models
         - tool_search: # Tool discovery  Searches over deferred tool metadata with BM25 and exposes matching tools for t...; args=[limit, query]; hash=b573ed69c0b0e6c7
 01:message/developer:
     <MODEL_INSTRUCTIONS>
@@ -35,6 +34,7 @@ Settings:
     [01] <PERMISSIONS_INSTRUCTIONS>
     [02] <tools>
         Deferred tool namespaces:
+        - message_user: Ask the user questions.
         - multi_agent_v1: Tools for spawning and managing sub-agents.
         </tools>
 03:message/developer[3]:
@@ -58,17 +58,17 @@ Settings:
 ## Window 2 (after request 2: input diverged at item 03)
 Settings: same as window 1
 -- request 3 (turn) --
-00:additional_tools/developer (2; hash=a8dd16f7e2fbeb52):
-        - namespace/functions; hash=f57e67aea9f6ef1e
+00:additional_tools/developer (2; hash=bc31320ef10ba19b):
+        - namespace/functions; hash=2d250c977a7c40db
           - custom/exec
           - function/wait
           - function/exec_command
           - function/write_stdin
-          - function/request_user_input
           - function/new_context
           - function/get_context_remaining
           - custom/apply_patch
           - function/view_image
+          - function/list_agent_models
         - tool_search: # Tool discovery  Searches over deferred tool metadata with BM25 and exposes matching tools for t...; args=[limit, query]; hash=b573ed69c0b0e6c7
 01:message/developer:
     <MODEL_INSTRUCTIONS>
@@ -76,6 +76,7 @@ Settings: same as window 1
     [01] <PERMISSIONS_INSTRUCTIONS>
     [02] <tools>
         Deferred tool namespaces:
+        - message_user: Ask the user questions.
         - multi_agent_v1: Tools for spawning and managing sub-agents.
         </tools>
 03:message/developer[3]:

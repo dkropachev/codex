@@ -1,7 +1,6 @@
 ---
 source: core/tests/suite/scenarios_audio_file_tests.rs
-assertion_line: 346
-expression: "context_snapshot::format_request_history_snapshot(\"The tool returns file-backed audio. Follow-up and cold resume omit the expired clip, then use the original file again when it is available.\",\n&requests,\n&ContextSnapshotOptions::default().rewrite_known_segments().include_request_settings(),)"
+expression: "context_snapshot::format_request_history_snapshot(\"The tool returns file-backed audio. Follow-up and cold resume omit the expired clip, then use the original file again when it is available.\",\nrequests,\n&ContextSnapshotOptions::default().rewrite_known_segments().include_request_settings(),)"
 ---
 Scenario: The tool returns file-backed audio. Follow-up and cold resume omit the expired clip, then use the original file again when it is available.
 
@@ -17,133 +16,128 @@ Settings:
   text: {"verbosity":"low"}
   tool_choice: "auto"
 -- request 1 (turn) --
-00:additional_tools/developer (2; hash=1f8b977987529b43):
-        - namespace/functions; hash=b1a9db5012ba71e9
+00:additional_tools/developer (2; hash=98d287eb9c562a82):
+        - namespace/functions; hash=e85f5115476e2894
           - custom/exec
           - function/wait
           - function/exec_command
           - function/write_stdin
-          - function/request_user_input
           - custom/apply_patch
           - function/view_image
+          - function/list_agent_models
           - function/recording
         - tool_search: # Tool discovery  Searches over deferred tool metadata with BM25 and exposes matching tools for t...; args=[limit, query]; hash=b573ed69c0b0e6c7
 01:message/developer:
     <MODEL_INSTRUCTIONS>
-02:message/developer:
-    <MODEL_INSTRUCTIONS>
-03:message/developer:
-    <MODEL_INSTRUCTIONS>
-04:message/developer[2]:
+02:message/developer[2]:
     [01] <PERMISSIONS_INSTRUCTIONS>
     [02] <tools>
         Deferred tool namespaces:
+        - message_user: Ask the user questions.
         - multi_agent_v1: Tools for spawning and managing sub-agents.
         </tools>
-05:message/user:
+03:message/user:
     <ENVIRONMENT_CONTEXT>
-06:message/user:
+04:message/user:
     Listen to the recording.
 -- request 2 (turn) --
-07:custom_tool_call/exec:audio(await tools.recording({})); text("caption ".repeat(400));
-08:custom_tool_call_output:Script completed
+05:custom_tool_call/exec:audio(await tools.recording({})); text("caption ".repeat(400));
+06:custom_tool_call_output:Script completed
     Wall time <DURATION> seconds
     Output:
      | <input_audio> | caption caption caption caption caption caption caption caption caption caption captio…757 tokens trunca...ption caption caption caption caption caption caption [hash=a35e70d094c6690c]
 
-## Window 2 (after request 2: input diverged at item 08)
+## Window 2 (after request 2: input diverged at item 06)
 Settings: same as window 1
 -- request 3 (turn) --
-00:additional_tools/developer (2; hash=1f8b977987529b43):
-        - namespace/functions; hash=b1a9db5012ba71e9
+00:additional_tools/developer (2; hash=98d287eb9c562a82):
+        - namespace/functions; hash=e85f5115476e2894
           - custom/exec
           - function/wait
           - function/exec_command
           - function/write_stdin
-          - function/request_user_input
           - custom/apply_patch
           - function/view_image
+          - function/list_agent_models
           - function/recording
         - tool_search: # Tool discovery  Searches over deferred tool metadata with BM25 and exposes matching tools for t...; args=[limit, query]; hash=b573ed69c0b0e6c7
 01:message/developer:
     <MODEL_INSTRUCTIONS>
-02:message/developer:
-    <MODEL_INSTRUCTIONS>
-03:message/developer:
-    <MODEL_INSTRUCTIONS>
-04:message/developer[2]:
+02:message/developer[2]:
     [01] <PERMISSIONS_INSTRUCTIONS>
     [02] <tools>
         Deferred tool namespaces:
+        - message_user: Ask the user questions.
         - multi_agent_v1: Tools for spawning and managing sub-agents.
         </tools>
-05:message/user:
+03:message/user:
     <ENVIRONMENT_CONTEXT>
-06:message/user:
+04:message/user:
     Listen to the recording.
-07:custom_tool_call/exec:audio(await tools.recording({})); text("caption ".repeat(400));
-08:custom_tool_call_output:Script completed
+05:custom_tool_call/exec:audio(await tools.recording({})); text("caption ".repeat(400));
+06:custom_tool_call_output:Script completed
     Wall time <DURATION> seconds
     Output:
      | audio content omitted because its file is unavailable | caption caption caption caption caption caption caption caption caption caption captio…757 tokens trunca...ption caption caption caption caption caption caption [hash=a35e70d094c6690c]
-09:message/assistant:
+07:message/assistant:
     I received the clip.
-10:message/user:
+08:message/user:
     Check the recording again.
 -- request 4 (turn) --
-11:message/assistant:
+09:message/assistant:
     The recording is unavailable.
-12:message/user:
+10:message/developer:
+    <PERMISSIONS_INSTRUCTIONS>
+11:message/user:
     <ENVIRONMENT_CONTEXT>
-13:message/user:
+12:message/user:
     Listen after restart.
 
-## Window 3 (after request 4: input diverged at item 08)
+## Window 3 (after request 4: input diverged at item 06)
 Settings: same as window 1
 -- request 5 (turn) --
-00:additional_tools/developer (2; hash=1f8b977987529b43):
-        - namespace/functions; hash=b1a9db5012ba71e9
+00:additional_tools/developer (2; hash=98d287eb9c562a82):
+        - namespace/functions; hash=e85f5115476e2894
           - custom/exec
           - function/wait
           - function/exec_command
           - function/write_stdin
-          - function/request_user_input
           - custom/apply_patch
           - function/view_image
+          - function/list_agent_models
           - function/recording
         - tool_search: # Tool discovery  Searches over deferred tool metadata with BM25 and exposes matching tools for t...; args=[limit, query]; hash=b573ed69c0b0e6c7
 01:message/developer:
     <MODEL_INSTRUCTIONS>
-02:message/developer:
-    <MODEL_INSTRUCTIONS>
-03:message/developer:
-    <MODEL_INSTRUCTIONS>
-04:message/developer[2]:
+02:message/developer[2]:
     [01] <PERMISSIONS_INSTRUCTIONS>
     [02] <tools>
         Deferred tool namespaces:
+        - message_user: Ask the user questions.
         - multi_agent_v1: Tools for spawning and managing sub-agents.
         </tools>
-05:message/user:
+03:message/user:
     <ENVIRONMENT_CONTEXT>
-06:message/user:
+04:message/user:
     Listen to the recording.
-07:custom_tool_call/exec:audio(await tools.recording({})); text("caption ".repeat(400));
-08:custom_tool_call_output:Script completed
+05:custom_tool_call/exec:audio(await tools.recording({})); text("caption ".repeat(400));
+06:custom_tool_call_output:Script completed
     Wall time <DURATION> seconds
     Output:
      | <input_audio> | caption caption caption caption caption caption caption caption caption caption captio…757 tokens trunca...ption caption caption caption caption caption caption [hash=a35e70d094c6690c]
-09:message/assistant:
+07:message/assistant:
     I received the clip.
-10:message/user:
+08:message/user:
     Check the recording again.
-11:message/assistant:
+09:message/assistant:
     The recording is unavailable.
-12:message/user:
+10:message/developer:
+    <PERMISSIONS_INSTRUCTIONS>
+11:message/user:
     <ENVIRONMENT_CONTEXT>
-13:message/user:
+12:message/user:
     Listen after restart.
-14:message/assistant:
+13:message/assistant:
     The recording is still unavailable.
-15:message/user:
+14:message/user:
     Listen after the file is restored.

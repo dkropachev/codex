@@ -17,7 +17,6 @@ use codex_protocol::error::CodexErr;
 use codex_protocol::error::EnvVarError;
 use codex_protocol::error::Result;
 use codex_protocol::openai_models::ModelsResponse;
-use codex_protocol::openai_models::ToolMode;
 
 use crate::ProviderCapabilities;
 use crate::RemoteCompactionSupport;

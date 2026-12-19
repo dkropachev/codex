@@ -1,21 +1,20 @@
 ---
 source: core/tests/suite/scenarios.rs
-assertion_line: 2970
 expression: snapshot
 ---
 Scenario: Astra continues after new user input yields a running code cell, then waits for its result.
 
 ## Window 1
 -- request 1 (turn) --
-00:additional_tools/developer (3; hash=e6cc77ac4a264f0c):
-        - namespace/functions; hash=249bdcc8a86135ec
+00:additional_tools/developer (3; hash=7164782ed84f7f7a):
+        - namespace/functions; hash=a3e16f8a70af6313
           - custom/exec
           - function/wait
-          - function/request_user_input
           - function/request_user_input_async
+          - function/list_agent_models
         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
           - function/sleep
-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=18d852645a049031
+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
           - function/followup_task
           - function/interrupt_agent
           - function/list_agents
@@ -23,51 +22,15 @@ Scenario: Astra continues after new user input yields a running code cell, then 
           - function/spawn_agent
           - function/wait_agent
 01:message/developer:
-    Base instructions, part 1. Concatenate consecutive payloads without separators to obtain the complete instructions.
-    Payload (9359 UTF-8 bytes):
     You are Codex, an agent based on GPT-6. You and the user share one workspace, and your job is to collabo...them until their intended goal is completely handled. [hash=efa50f074efa5803]
 
     # When to ask the user for permission
 
     Use your best judgement given task context for when you really need user permission, like a competent co...ork without ending the turn to clarify with the user. [hash=ca7367e658b51388]
 
-    <OMITTED 51 LINES; ~1889 TOKENS; hash=41a7f0d8a39cd137>
+    User authorization and preferences persist across turns. Do not request permission again when the user h... any guidelines provided in skills or external files. [hash=911f91c92c72882c]
 
-    # Working with the user
-
-    You have two channels for staying in conversation with the user:
-    - You share updates in the `commentary` channel.
-    - You yield back to the user and end your turn by sending a final message to the `final` channel.
-
-    When available, you can use the `functions.request_user_input_async` tool to ask the user for missing in...ted assumption. If an answer or approval is required, [hash=8dca72e5ac5b12db]
-02:message/developer:
-    Base instructions, part 2. Concatenate consecutive payloads without separators to obtain the complete instructions.
-    Payload (9373 UTF-8 bytes):
-     keep the question pending and do not proceed with dependent work until it arrives. Elapsed time is not an answer or approval.
-
-    The user may send a new message while you are still working. By default, treat it as steering the active...cancels it or requests an incompatible new objective. [hash=3860056b5b5be9a2]
-
-    When you run out of context, the conversation is automatically compacted into a summary, but you will st...cancels it or requests an incompatible new objective. [hash=3cdc10c3b0a1f186]
-
-    <OMITTED 66 LINES; ~1825 TOKENS; hash=24dbe48d71ce3d5b>
-
-    If a skill causes you to ask for permission or confirmation, pause, or leave requested work unfinished, ...ng for confirmation based on an inferred requirement. [hash=5d583cca9d50b69f]
-
-    ## When to use a skill
-
-    If the user names a skill (with $SkillName or plain text) add the usage of that skill to your current wo...the user's task, stop the turn and tell the user why. [hash=ce003eba37390a33]
-
-    If your current task would
-03:message/developer:
-    Base instructions, part 3. Concatenate consecutive payloads without separators to obtain the complete instructions.
-    Payload (2451 UTF-8 bytes):
-    benefit from a skill, but is not explicitly invoked by the user, use reasonable judgement to apply relev...r the availability of a potentially applicable skill. [hash=4f8ae2a59b88605a]
-
-    ## How to use skills
-
-    Open and read the skill according to its location: filesystem skills should be read from the filesystem,...`skills.read`. Avoid re-reading skills when possible. [hash=d2b7d8cbffa91a71]
-
-    <OMITTED 10 LINES; ~189 TOKENS; hash=7a86ad4d0dece124>
+    <OMITTED 151 LINES; ~4851 TOKENS; hash=959762226fedfd0c>
     ## Decision Boundary
 
     Discover and use relevant tools proactively when they may help carry out the requested task. For example...ng the user for information they may already contain. [hash=3af5c93cbc00b4c7]
@@ -76,25 +39,29 @@ Scenario: Astra continues after new user input yields a running code cell, then 
 
     A user can also tag a plugin using `[@plugin-name](plugin://{{plugin_id}})` or an app using `[$app-name]... app, prefer its relevant capabilities for that turn. [hash=8730f69f41534f8f]
 
-04:message/developer:
-    <permissions instructions>
-    Filesystem sandboxing defines which files can be read or written. `sandbox_mode` is `read-only`: The san... permits reading files. Network access is restricted. [hash=be7da4425f89053c]
-    # Escalation Requests
+02:message/developer[2]:
+    [01] <permissions instructions>
+        Filesystem sandboxing defines which files can be read or written. `sandbox_mode` is `read-only`: The san... permits reading files. Network access is restricted. [hash=be7da4425f89053c]
+        # Escalation Requests
 
-    Commands are run outside the sandbox if they are approved by the user, or match an existing rule that al...hell control operators, including but not limited to: [hash=d24ebf5fa4e4b9bb]
+        Commands are run outside the sandbox if they are approved by the user, or match an existing rule that al...hell control operators, including but not limited to: [hash=d24ebf5fa4e4b9bb]
 
-    - Pipes: |
-    - Logical operators: &&, ||
-    <OMITTED 44 LINES; ~790 TOKENS; hash=3a8900343e968d61>
-    NEVER provide a prefix_rule if your command uses a heredoc or herestring.
+        - Pipes: |
+        - Logical operators: &&, ||
+        <OMITTED 44 LINES; ~790 TOKENS; hash=3a8900343e968d61>
+        NEVER provide a prefix_rule if your command uses a heredoc or herestring.
 
-    ### Examples
-    Good examples of prefixes:
-    - ["npm", "run", "dev"]
-    - ["gh", "pr", "check"]
-    - ["cargo", "test"]
-    </permissions instructions>
-05:message/developer:
+        ### Examples
+        Good examples of prefixes:
+        - ["npm", "run", "dev"]
+        - ["gh", "pr", "check"]
+        - ["cargo", "test"]
+        </permissions instructions>
+    [02] <tools>
+        Deferred tool namespaces:
+        - message_user: Ask the user questions.
+        </tools>
+03:message/developer:
     <multi_agent_role>You are `/root`, the primary agent in a team of agents collaborating to fulfill the user's goals.
 
     At the start of your turn, you are the active agent.
@@ -112,9 +79,9 @@ Scenario: Astra continues after new user input yields a running code cell, then 
     There are 4 available concurrency slots, meaning that up to 4 agents can be active at once, including you.
 
     Full-history forks (`fork_turns` omitted or `"all"`) inherit the parent model and reasoning effort and d... so, set `fork_turns` to `"none"`.</multi_agent_role> [hash=d5928243dc643bcc]
-06:message/developer:
+04:message/developer:
     <multi_agent_mode>Any earlier instruction enabling proactive multi-agent delegation no longer applies. D...elegation, or parallel agent work.</multi_agent_mode> [hash=2b6e037067b4390c]
-07:message/user:
+05:message/user:
     <environment_context>
       <cwd><CWD></cwd>
       <shell><HOST_SHELL></shell>
@@ -122,21 +89,21 @@ Scenario: Astra continues after new user input yields a running code cell, then 
       <timezone><HOST_TIMEZONE></timezone>
       <filesystem><workspace_roots><root><CWD></root></workspace_roots><permission_profile type="managed"><f...ntry></file_system></permission_profile></filesystem> [hash=e8c1de60307d0a3d]
     </environment_context>
-08:message/user:
+06:message/user:
     Check the release status.
-09:configuration_update:reasoning={"effort":"low"}
+07:configuration_update:reasoning={"effort":"low"}
 -- request 2 (turn) --
-10:custom_tool_call/exec:// @exec: {"yield_time_ms": 60000}
+08:custom_tool_call/exec:// @exec: {"yield_time_ms": 60000}
     text(await tools.check_release({}));
-11:custom_tool_call_output:Script running with cell ID <CELL_ID>
+09:custom_tool_call_output:Script running with cell ID <CELL_ID>
     Wall time <DURATION> seconds
     Output:
 
-12:message/user:
+10:message/user:
     Please also highlight the customer impact.
 -- request 3 (turn) --
-13:function_call/functions.wait:{"cell_id":"<CELL_ID>","yield_time_ms":60000}
-14:function_call_output:Script completed
+11:function_call/functions.wait:{"cell_id":"<CELL_ID>","yield_time_ms":60000}
+12:function_call_output:Script completed
     Wall time <DURATION> seconds
     Output:
      | Release ready

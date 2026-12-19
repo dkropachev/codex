@@ -5,6 +5,8 @@
 
 use std::collections::HashSet;
 use std::sync::Arc;
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use futures::future::BoxFuture;
@@ -22,10 +24,16 @@ use webrtc::peer_connection::RTCIceGatheringState;
 use webrtc::peer_connection::RTCSessionDescription;
 
 const WAIT: Duration = Duration::from_secs(/*secs*/ 15);
+const MAX_REMOTE_CHANNELS: usize = 32;
 const MAX_REMOTE_CANDIDATES: usize = 32;
 type Result<T> = std::result::Result<T, &'static str>;
 
-struct Events(Arc<Notify>);
+#[derive(Default)]
+struct Events {
+    gathered: Notify,
+    remote_channels: AtomicUsize,
+    excess_channels: Notify,
+}
 
 // The upstream trait requires async-trait's boxed-future ABI.
 impl PeerConnectionEventHandler for Events {
@@ -38,7 +46,11 @@ impl PeerConnectionEventHandler for Events {
         Self: 'async_trait,
     {
         Box::pin(async move {
-            // Locally created channels do not invoke this callback.
+            // The driver retains per-channel state even after rejection. Bound
+            // remote opens over the lifetime of the peer, including reused stream IDs.
+            if self.remote_channels.fetch_add(1, Ordering::Relaxed) >= MAX_REMOTE_CHANNELS {
+                self.excess_channels.notify_one();
+            }
             let _ = channel.close().await;
         })
     }
@@ -53,7 +65,7 @@ impl PeerConnectionEventHandler for Events {
     {
         Box::pin(async move {
             if state == RTCIceGatheringState::Complete {
-                self.0.notify_one();
+                self.gathered.notify_one();
             }
         })
     }
@@ -69,7 +81,7 @@ pub(crate) struct Transport {
     pub(crate) incoming: crate::incoming::Incoming,
     pub(crate) audio: crate::audio_track::AudioTrack,
     connection: Arc<dyn PeerConnection>,
-    gathered: Arc<Notify>,
+    events: Arc<Events>,
     observer: JoinHandle<()>,
     pub(crate) ready: watch::Receiver<bool>,
 }
@@ -82,7 +94,7 @@ impl Transport {
     async fn with_runtime(runtime: Arc<dyn webrtc::runtime::Runtime>) -> Result<Self> {
         let (media, audio) = crate::audio_track::AudioTrack::new()?;
         let (incoming, ingress) = crate::incoming::Incoming::new();
-        let gathered = Arc::new(Notify::new());
+        let events = Arc::new(Events::default());
         // Upstream defaults exhaust checks after 1.4s, including checks sent before
         // a TCP connection exists. Keep probing throughout our negotiation deadline.
         let check_interval = Duration::from_millis(/*millis*/ 200);
@@ -94,14 +106,11 @@ impl Transport {
             .build();
         let connection: Arc<dyn PeerConnection> = Arc::new(
             PeerConnectionBuilder::new()
-                .with_interceptor_registry(
-                    rtc::interceptor::Registry::new()
-                        .with(rtc::interceptor::Slot::Custom(0), ingress),
-                )
+                .with_interceptor_registry(ingress.into_registry())
                 .with_media_engine(media)
                 .with_runtime(runtime)
                 .with_setting_engine(settings)
-                .with_handler(Arc::new(Events(gathered.clone())))
+                .with_handler(events.clone())
                 .with_udp_addrs(vec!["0.0.0.0:0", "[::]:0"])
                 .with_tcp_addrs(vec!["0.0.0.0:0", "[::]:0"])
                 .with_data_channel_send_buffer_limit(/*bytes*/ 64 * 1024)
@@ -124,8 +133,18 @@ impl Transport {
             }
         };
         let (sender, ready) = watch::channel(false);
+        let channel_events = events.clone();
+        let peer = connection.clone();
         let observer = tokio::spawn(async move {
-            while let Some(event) = channel.poll().await {
+            loop {
+                let event = tokio::select! {
+                    biased;
+                    _ = channel_events.excess_channels.notified() => break,
+                    event = channel.poll() => match event {
+                        Some(event) => event,
+                        None => break,
+                    },
+                };
                 match event {
                     DataChannelEvent::OnOpen => {
                         sender.send_replace(true);
@@ -133,19 +152,17 @@ impl Transport {
                     DataChannelEvent::OnError
                     | DataChannelEvent::OnClosing
                     | DataChannelEvent::OnClose => break,
-                    DataChannelEvent::OnMessage(_)
-                    | DataChannelEvent::OnBufferedAmountLow
-                    | DataChannelEvent::OnBufferedAmountHigh => {}
-                    _ => break,
+                    _ => {}
                 }
             }
             sender.send_replace(false);
+            let _ = peer.close().await;
         });
         Ok(Self {
             incoming,
             audio,
             connection,
-            gathered,
+            events,
             observer,
             ready,
         })
@@ -162,7 +179,7 @@ impl Transport {
                 .set_local_description(offer)
                 .await
                 .map_err(|_| "failed to set voice offer")?;
-            self.gathered.notified().await;
+            self.events.gathered.notified().await;
             self.connection
                 .local_description()
                 .await

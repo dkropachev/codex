@@ -1,21 +1,20 @@
 ---
 source: core/tests/suite/scenarios_statusline_authoring_tests.rs
-assertion_line: 44
 expression: "context_snapshot::format_request_history_snapshot(\"A user requests the bundled statusline skill by name.\",\n&mock.requests(),\n&ContextSnapshotOptions::default().rewrite_known_segments(),)"
 ---
 Scenario: A user requests the bundled statusline skill by name.
 
 ## Window 1
 -- request 1 (turn) --
-00:additional_tools/developer (3; hash=fe64cc98b092fa85):
-        - namespace/functions; hash=ce8c7f61faec6d3b
+00:additional_tools/developer (3; hash=8ca66568be8108a5):
+        - namespace/functions; hash=9ddca5e8a8f1647a
           - custom/exec
           - function/wait
-          - function/request_user_input
           - function/request_user_input_async
+          - function/list_agent_models
         - namespace/clock: Tools for reading and waiting on time.; hash=f402e8c5e9b5e317
           - function/sleep
-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=18d852645a049031
+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
           - function/followup_task
           - function/interrupt_agent
           - function/list_agents
@@ -24,22 +23,22 @@ Scenario: A user requests the bundled statusline skill by name.
           - function/wait_agent
 01:message/developer:
     <MODEL_INSTRUCTIONS>
-02:message/developer:
-    <MODEL_INSTRUCTIONS>
-03:message/developer:
-    <MODEL_INSTRUCTIONS>
-04:message/developer[2]:
+02:message/developer[3]:
     [01] <SKILLS_INSTRUCTIONS>
     [02] <PERMISSIONS_INSTRUCTIONS>
-05:message/developer:
+    [03] <tools>
+        Deferred tool namespaces:
+        - message_user: Ask the user questions.
+        </tools>
+03:message/developer:
     <MULTI_AGENT_ROLE>
-06:message/developer:
+04:message/developer:
     <MULTI_AGENT_MODE>
-07:message/user:
+05:message/user:
     <ENVIRONMENT_CONTEXT>
-08:message/user:
+06:message/user:
     Use $create-statusline to make a footer showing my current model.
-09:message/user:
+07:message/user:
     <skill>
     <name>create-statusline</name>
     <path><SKILLS_ROOT>/.system/create-statusline/SKILL.md</path>
@@ -48,7 +47,7 @@ Scenario: A user requests the bundled statusline skill by name.
     description: Build and enable a custom MCP statusline for the Codex CLI. Use when someone wants a provider that displays information in the terminal footer.
     ---
 
-    <OMITTED 39 LINES; ~1253 TOKENS; hash=f179e903261c8ee1>
+    <OMITTED 37 LINES; ~1189 TOKENS; hash=58f1b10df2693531>
 
     ### Enable and verify
 
@@ -57,4 +56,4 @@ Scenario: A user requests the bundled statusline skill by name.
     Exercise `tools/list` and `resources/read` with a representative snapshot. After adding the server, star... file, restart its stdio process to load the changes. [hash=303220aff844fc0c]
 
     </skill>
-10:configuration_update:reasoning={"effort":"low"}
+08:configuration_update:reasoning={"effort":"low"}

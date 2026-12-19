@@ -1,18 +1,17 @@
 ---
 source: core/tests/suite/scenarios_agent_eviction_tests.rs
-assertion_line: 275
 expression: "format!(\"{history}\\n\\nResumed worker mailbox:\\n{mailbox}\")"
 ---
 Scenario: A parent with no configured environment delegates an API migration, queues a note while the worker is idle, and follows up after idle eviction. The worker temporarily attaches a workspace, then resumes with no environment, its earlier answer, and the unread note. Complete model streams are grouped as parent, then worker.
 
 ## Window 1
 -- request 1 (turn) --
-00:additional_tools/developer (2; hash=7d380f086c88b84b):
-        - namespace/functions; hash=773a62cf6c2f388b
+00:additional_tools/developer (2; hash=69bd6edf59dbb0ad):
+        - namespace/functions; hash=9b075e9ca3d3fdbc
           - custom/exec
           - function/wait
-          - function/request_user_input
-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=18d852645a049031
+          - function/list_agent_models
+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
           - function/followup_task
           - function/interrupt_agent
           - function/list_agents
@@ -21,43 +20,45 @@ Scenario: A parent with no configured environment delegates an API migration, qu
           - function/wait_agent
 01:message/developer:
     <MODEL_INSTRUCTIONS>
-02:message/developer:
-    <MODEL_INSTRUCTIONS>
+02:message/developer[2]:
+    [01] <PERMISSIONS_INSTRUCTIONS>
+    [02] <tools>
+        Deferred tool namespaces:
+        - message_user: Ask the user questions.
+        </tools>
 03:message/developer:
-    <PERMISSIONS_INSTRUCTIONS>
-04:message/developer:
     <MULTI_AGENT_ROLE>
-05:message/developer:
+04:message/developer:
     <MULTI_AGENT_MODE>
-06:message/user:
+05:message/user:
     <ENVIRONMENT_CONTEXT>
-07:message/user:
+06:message/user:
     Run spawn_agent for the API migration.
 -- request 2 (turn) --
-08:function_call/collaboration.spawn_agent:{"fork_turns":"none","message":"Check who owns the API migration.","task_name":"worker"}
-09:function_call_output:{"task_name":"/root/worker"}
+07:function_call/collaboration.spawn_agent:{"fork_turns":"none","message":"Check who owns the API migration.","task_name":"worker"}
+08:function_call_output:{"task_name":"/root/worker"}
 -- request 3 (turn) --
-10:message/user:
+09:message/user:
     Run send_message for the API migration.
 -- request 4 (turn) --
-11:function_call/collaboration.send_message:{"message":"Use the new API for the migration.","target":"worker"}
-12:function_call_output:
-13:agent_message
+10:function_call/collaboration.send_message:{"message":"Use the new API for the migration.","target":"worker"}
+11:function_call_output:
+12:agent_message
 -- request 5 (turn) --
-14:message/user:
+13:message/user:
     Run followup_task for the API migration.
 -- request 6 (turn) --
-15:function_call/collaboration.followup_task:{"message":"Continue the migration with the queued note.","target":"worker"}
-16:function_call_output:
+14:function_call/collaboration.followup_task:{"message":"Continue the migration with the queued note.","target":"worker"}
+15:function_call_output:
 
-## Window 2 (after request 6: input diverged at item 04)
+## Window 2 (after request 6: input diverged at item 03)
 -- request 7 (turn) --
-00:additional_tools/developer (2; hash=7d380f086c88b84b):
-        - namespace/functions; hash=773a62cf6c2f388b
+00:additional_tools/developer (2; hash=69bd6edf59dbb0ad):
+        - namespace/functions; hash=9b075e9ca3d3fdbc
           - custom/exec
           - function/wait
-          - function/request_user_input
-        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=18d852645a049031
+          - function/list_agent_models
+        - namespace/collaboration: Tools for spawning and managing sub-agents.; hash=0fedd908bc854590
           - function/followup_task
           - function/interrupt_agent
           - function/list_agents
@@ -66,33 +67,35 @@ Scenario: A parent with no configured environment delegates an API migration, qu
           - function/wait_agent
 01:message/developer:
     <MODEL_INSTRUCTIONS>
-02:message/developer:
-    <MODEL_INSTRUCTIONS>
+02:message/developer[2]:
+    [01] <PERMISSIONS_INSTRUCTIONS>
+    [02] <tools>
+        Deferred tool namespaces:
+        - message_user: Ask the user questions.
+        </tools>
 03:message/developer:
-    <PERMISSIONS_INSTRUCTIONS>
-04:message/developer:
     <MULTI_AGENT_ROLE>
-05:message/developer:
+04:message/developer:
     <MULTI_AGENT_MODE>
-06:message/user:
+05:message/user:
     <ENVIRONMENT_CONTEXT>
-07:agent_message
+06:agent_message
 -- request 8 (turn) --
-08:function_call/client_echo:{"message":"Mira owns the API migration."}
-09:function_call_output:Mira owns the API migration.
-10:message/user:
+07:function_call/client_echo:{"message":"Mira owns the API migration."}
+08:function_call_output:Mira owns the API migration.
+09:message/user:
     <ENVIRONMENT_CONTEXT>
 -- request 9 (turn) --
-11:message/assistant:
+10:message/assistant:
     Mira owns the API migration.
-12:message/user:
+11:message/user:
     <ENVIRONMENT_CONTEXT>
+12:agent_message
 13:agent_message
-14:agent_message
 -- request 10 (turn) --
-15:function_call/client_echo:{"message":"I will continue with Mira using the new API."}
-16:function_call_output:I will continue with Mira using the new API.
-17:message/user:
+14:function_call/client_echo:{"message":"I will continue with Mira using the new API."}
+15:function_call_output:I will continue with Mira using the new API.
+16:message/user:
     <ENVIRONMENT_CONTEXT>
 
 Resumed worker mailbox:

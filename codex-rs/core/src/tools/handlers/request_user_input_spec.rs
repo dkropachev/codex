@@ -1,14 +1,50 @@
 use codex_protocol::config_types::ModeKind;
 use codex_protocol::request_user_input::RequestUserInputQuestion;
 use codex_tools::JsonSchema;
+use codex_tools::ResponsesApiNamespace;
+use codex_tools::ResponsesApiNamespaceTool;
 use codex_tools::ResponsesApiTool;
+use codex_tools::ToolName;
 use codex_tools::ToolSpec;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
+pub(crate) const MESSAGE_USER_NAMESPACE: &str = "message_user";
 pub const REQUEST_USER_INPUT_TOOL_NAME: &str = "request_user_input";
 pub const MIN_AUTO_RESOLUTION_MS: u64 = 60_000;
 pub const MAX_AUTO_RESOLUTION_MS: u64 = 240_000;
+pub(crate) const REQUEST_USER_INPUT_ASYNC_TOOL_NAME: &str = "request_user_input_async";
+pub(crate) const SEND_MESSAGE_TO_USER_ASYNC_TOOL_NAME: &str = "send_message_to_user_async";
+
+#[derive(Clone, Copy)]
+pub(in crate::tools) enum AsyncUserToolNamespace {
+    Functions,
+    MessageUser,
+}
+
+impl AsyncUserToolNamespace {
+    pub(in crate::tools) fn tool_name(self, name: &str) -> ToolName {
+        match self {
+            Self::Functions => ToolName::plain(name),
+            Self::MessageUser => ToolName::namespaced(MESSAGE_USER_NAMESPACE, name),
+        }
+    }
+
+    pub(super) fn spec(self, tool: ResponsesApiTool) -> ToolSpec {
+        match self {
+            Self::Functions => ToolSpec::Function(tool),
+            Self::MessageUser => message_user_spec(tool),
+        }
+    }
+}
+
+fn message_user_spec(tool: ResponsesApiTool) -> ToolSpec {
+    ToolSpec::Namespace(ResponsesApiNamespace {
+        name: MESSAGE_USER_NAMESPACE.to_string(),
+        description: "Ask the user questions.".to_string(),
+        tools: vec![ResponsesApiNamespaceTool::Function(tool)],
+    })
+}
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 pub(crate) struct RequestUserInputToolArgs {
@@ -85,7 +121,7 @@ pub fn create_request_user_input_tool(description: String) -> ToolSpec {
         ("autoResolutionMs".to_string(), auto_resolution_ms_schema),
     ]);
 
-    ToolSpec::Function(ResponsesApiTool {
+    message_user_spec(ResponsesApiTool {
         name: REQUEST_USER_INPUT_TOOL_NAME.to_string(),
         description,
         strict: false,

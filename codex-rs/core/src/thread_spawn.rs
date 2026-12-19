@@ -23,6 +23,7 @@ use crate::model_policy::apply_model_policy;
 use crate::session::multi_agents::resolve_usage_hints;
 use crate::session::session::Session;
 use crate::session::step_context::StepContext;
+use codex_features::Feature;
 use codex_prompts::ResolvedMultiAgentMessages;
 use codex_protocol::AgentPath;
 use codex_protocol::error::CodexErr;
@@ -107,13 +108,22 @@ pub(crate) async fn spawn(
     step_context: &StepContext,
     call_id: &ToolCallId,
     request: ThreadSpawnRequest,
+    environment_ids: Option<Vec<String>>,
 ) -> Result<ThreadSpawnResult, ThreadSpawnError> {
     let (request, message) = request.into_parts()?;
     let prompt_bytes = match &message {
         AgentMessage::Plaintext(text) | AgentMessage::Encrypted(text) => text.len(),
     };
-    let (settings, task_name) =
+    let (mut settings, task_name) =
         prepare(session, step_context, call_id, request, prompt_bytes).await?;
+    if let Some(ids) = environment_ids {
+        let selected = step_context
+            .inherited_environments
+            .select_for_child(&ids)
+            .map_err(ThreadSpawnError::Preparation)?;
+        settings.options.environments = Some(selected);
+        settings.config.spawn_environment_ids = Some(ids);
+    }
     let request = SpawnRequest {
         caller: session.thread_id,
         config: settings.config,
@@ -229,6 +239,11 @@ pub(crate) async fn prepare(
             &config.multi_agent_v2,
             child_multi_agent_messages,
             !config.update_plan_enabled && config.model_catalog.is_none(),
+            session
+                .services
+                .local_agent_runtime
+                .subagent_limit_override(),
+            config.features.enabled(Feature::ConfigTools),
         ))
     } else {
         None

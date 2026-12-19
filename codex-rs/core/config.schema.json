@@ -1035,6 +1035,9 @@
             "code_mode_prewarm": {
               "type": "boolean"
             },
+            "code_mode_schema_composition": {
+              "type": "boolean"
+            },
             "code_mode_tool_description_first": {
               "type": "boolean"
             },
@@ -1065,10 +1068,16 @@
             "compaction_image_budget": {
               "type": "boolean"
             },
+            "compress_skill_paths": {
+              "type": "boolean"
+            },
             "computer_use": {
               "type": "boolean"
             },
             "concurrent_reasoning_summaries": {
+              "type": "boolean"
+            },
+            "config_tools": {
               "type": "boolean"
             },
             "connector_tool_result_passthrough": {
@@ -1108,6 +1117,15 @@
               "type": "boolean"
             },
             "default_mode_request_user_input": {
+              "type": "boolean"
+            },
+            "defer_async_user_messaging": {
+              "type": "boolean"
+            },
+            "defer_environment_context": {
+              "type": "boolean"
+            },
+            "defer_goal_tools": {
               "type": "boolean"
             },
             "defer_image_generation": {
@@ -1182,6 +1200,9 @@
             "guardian_approval": {
               "type": "boolean"
             },
+            "guardian_audio_transcription": {
+              "type": "boolean"
+            },
             "guardian_conversation_history_tools": {
               "type": "boolean"
             },
@@ -1229,6 +1250,9 @@
             },
             "guardianv3": {
               "$ref": "#/definitions/FeatureToml_for_GuardianV3ConfigToml"
+            },
+            "hide_model_catalog_in_context": {
+              "type": "boolean"
             },
             "hooks": {
               "type": "boolean"
@@ -1335,6 +1359,9 @@
             "model_catalog_in_context": {
               "type": "boolean"
             },
+            "model_catalog_lookup": {
+              "type": "boolean"
+            },
             "multi_agent": {
               "type": "boolean"
             },
@@ -1366,6 +1393,9 @@
               "type": "boolean"
             },
             "omit_skill_descriptions": {
+              "type": "boolean"
+            },
+            "omit_tool_namespace_descriptions": {
               "type": "boolean"
             },
             "output_token_replay": {
@@ -1582,6 +1612,9 @@
               "type": "boolean"
             },
             "tui_app_server": {
+              "type": "boolean"
+            },
+            "tui_dots": {
               "type": "boolean"
             },
             "tui_extensions_statusline": {
@@ -2572,7 +2605,7 @@
           "type": "number"
         },
         "sync_elastic_budgeting": {
-          "description": "Enable elastic allocation for synchronous Guardian requests. Defaults to false.",
+          "description": "Synchronous Guardian requests use the built-in elastic budget by default. Set false for fixed budgeting or true to use `sync_elastic_sections`.",
           "type": "boolean"
         },
         "sync_elastic_sections": {
@@ -4275,7 +4308,7 @@
           "type": "integer"
         },
         "disable_direct_message": {
-          "description": "Disable V2 direct-message tools while retaining automatic child results. V3 workers use `send_message` to report results, so V3 always includes it in the native tool set.",
+          "description": "Disable direct messages. V2 still delivers child results automatically. V3 workers need `post` to report results.",
           "type": "boolean"
         },
         "disable_native_tools": {
@@ -4283,6 +4316,10 @@
           "type": "boolean"
         },
         "enabled": {
+          "type": "boolean"
+        },
+        "expose_spawn_agent_environment_ids": {
+          "description": "Adds an optional `environment_ids` argument to `spawn_agent` so the parent can choose which of its execution environments the child inherits. Defaults to false.",
           "type": "boolean"
         },
         "expose_spawn_agent_model_overrides": {
@@ -4817,7 +4854,7 @@
       ]
     },
     "OAuthCredentialsStoreMode": {
-      "description": "Determine where Codex should store and read MCP credentials.",
+      "description": "Local MCP OAuth credential storage policy.",
       "oneOf": [
         {
           "description": "Prefer `Keyring` and use `File` when keyring storage is unavailable. Once an MCP client loads credentials from one store, that client keeps the resolved store for its lifetime so refreshes cannot switch to a possibly stale credential source. Credentials stored in the keyring will only be readable by Codex unless the user explicitly grants access via OS-level keyring access.",
@@ -4837,6 +4874,13 @@
           "description": "Keyring when available, otherwise fail.",
           "enum": [
             "keyring"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "Skip local MCP OAuth credential storage and login. Use credentials supplied by the host.",
+          "enum": [
+            "disabled"
           ],
           "type": "string"
         }
@@ -5159,8 +5203,7 @@
           "type": "array"
         },
         "enabled": {
-          "default": true,
-          "description": "When `false`, Codex skips initializing this plugin MCP server.",
+          "description": "For an enabled plugin, `true` turns on the server even if the plugin's `.mcp.json` disables it. `false` turns it off. Omission preserves the bundled value. Auth and tool restrictions still apply.",
           "type": "boolean"
         },
         "enabled_tools": {
@@ -6423,6 +6466,8 @@
               "open_presets": null,
               "previous_permission_mode": null,
               "prompt_stack_back": null,
+              "scroll_down": null,
+              "scroll_up": null,
               "skip_question": null,
               "toggle_voice": null,
               "toggle_voice_mute": null
@@ -7050,6 +7095,22 @@
           ],
           "description": "Move back through pending async questions toward the composer."
         },
+        "scroll_down": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/KeybindingsSpec"
+            }
+          ],
+          "description": "Scroll the fullscreen chat down by one row."
+        },
+        "scroll_up": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/KeybindingsSpec"
+            }
+          ],
+          "description": "Scroll the fullscreen chat up by one row."
+        },
         "skip_question": {
           "allOf": [
             {
@@ -7658,6 +7719,8 @@
             "open_presets": null,
             "previous_permission_mode": null,
             "prompt_stack_back": null,
+            "scroll_down": null,
+            "scroll_up": null,
             "skip_question": null,
             "toggle_voice": null,
             "toggle_voice_mute": null
@@ -9191,6 +9254,9 @@
         "code_mode_prewarm": {
           "type": "boolean"
         },
+        "code_mode_schema_composition": {
+          "type": "boolean"
+        },
         "code_mode_tool_description_first": {
           "type": "boolean"
         },
@@ -9221,10 +9287,16 @@
         "compaction_image_budget": {
           "type": "boolean"
         },
+        "compress_skill_paths": {
+          "type": "boolean"
+        },
         "computer_use": {
           "type": "boolean"
         },
         "concurrent_reasoning_summaries": {
+          "type": "boolean"
+        },
+        "config_tools": {
           "type": "boolean"
         },
         "connector_tool_result_passthrough": {
@@ -9264,6 +9336,15 @@
           "type": "boolean"
         },
         "default_mode_request_user_input": {
+          "type": "boolean"
+        },
+        "defer_async_user_messaging": {
+          "type": "boolean"
+        },
+        "defer_environment_context": {
+          "type": "boolean"
+        },
+        "defer_goal_tools": {
           "type": "boolean"
         },
         "defer_image_generation": {
@@ -9338,6 +9419,9 @@
         "guardian_approval": {
           "type": "boolean"
         },
+        "guardian_audio_transcription": {
+          "type": "boolean"
+        },
         "guardian_conversation_history_tools": {
           "type": "boolean"
         },
@@ -9385,6 +9469,9 @@
         },
         "guardianv3": {
           "$ref": "#/definitions/FeatureToml_for_GuardianV3ConfigToml"
+        },
+        "hide_model_catalog_in_context": {
+          "type": "boolean"
         },
         "hooks": {
           "type": "boolean"
@@ -9491,6 +9578,9 @@
         "model_catalog_in_context": {
           "type": "boolean"
         },
+        "model_catalog_lookup": {
+          "type": "boolean"
+        },
         "multi_agent": {
           "type": "boolean"
         },
@@ -9522,6 +9612,9 @@
           "type": "boolean"
         },
         "omit_skill_descriptions": {
+          "type": "boolean"
+        },
+        "omit_tool_namespace_descriptions": {
           "type": "boolean"
         },
         "output_token_replay": {
@@ -9738,6 +9831,9 @@
           "type": "boolean"
         },
         "tui_app_server": {
+          "type": "boolean"
+        },
+        "tui_dots": {
           "type": "boolean"
         },
         "tui_extensions_statusline": {
@@ -9972,7 +10068,7 @@
         }
       ],
       "default": null,
-      "description": "Preferred backend for storing MCP OAuth credentials. keyring: Use an OS-specific keyring service. https://github.com/openai/codex/blob/main/codex-rs/rmcp-client/src/oauth.rs#L2 file: Use a file in the Codex home directory. auto (default): Use the OS-specific keyring service if available, otherwise use a file."
+      "description": "Local MCP OAuth credential storage policy. keyring: Use an OS-specific keyring service. https://github.com/openai/codex/blob/main/codex-rs/rmcp-client/src/oauth.rs#L2 file: Use a file in the Codex home directory. auto (default): Use the OS-specific keyring service if available, otherwise use a file. disabled: Skip local credential reads, writes, deletes, and OAuth login."
     },
     "mcp_optional_startup_grace_ms": {
       "description": "Milliseconds to wait for optional MCP servers while building the initial tool catalog.\n\nDefaults to 1000. Set to 0 to disable the shared grace and wait for each server's configured `startup_timeout_sec` instead.",

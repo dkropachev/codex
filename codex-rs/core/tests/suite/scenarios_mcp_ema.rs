@@ -349,6 +349,10 @@ http_headers = {{ Authorization = "Bearer ordinary-access" }}
                     .into(),
                 });
             }
+            if matches!(scenario, EnterpriseLifecycle::Removal) {
+                config.mcp_oauth_credentials_store_mode =
+                    codex_config::types::OAuthCredentialsStoreMode::Disabled;
+            }
             config.model_provider.requires_openai_auth = true;
             config.model_provider.include_internal_metadata = true;
             config
@@ -511,6 +515,8 @@ http_headers = {{ Authorization = "Bearer ordinary-access" }}
         // Tool policy changes retain this EMA authority, while replacing its tool view.
         let current = test.codex.config().await;
         let mut next = current.as_ref().clone();
+        next.mcp_oauth_credentials_store_mode =
+            codex_config::types::OAuthCredentialsStoreMode::Disabled;
         let mut servers = next.mcp_servers.get().clone();
         let enterprise = servers.get_mut("enterprise").expect("enterprise server");
         enterprise.disabled_tools = Some(vec!["calendar_create_event".into()]);

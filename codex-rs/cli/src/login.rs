@@ -8,6 +8,7 @@
 //! support can request from users.
 
 use codex_cloud_config::ConfigServerLoginMethod;
+use codex_cloud_config::config_server_device_code_message;
 use codex_config::McpEmaAuthScope;
 use codex_config::types::AuthCredentialsStoreMode;
 use codex_core::config::Config;
@@ -20,7 +21,6 @@ use codex_login::AuthRouteConfig;
 use codex_login::CLIENT_ID;
 use codex_login::CodexAuth;
 use codex_login::EnterpriseAccessToken;
-use codex_login::OAuthDeviceCodePrompt;
 use codex_login::ServerOptions;
 use codex_login::WorkloadIdentityAccount;
 use codex_login::auth::AgentIdentityStorage;
@@ -221,9 +221,12 @@ async fn sign_in_to_config_server_and_reload_config(
     .await;
     let bootstrap_auth = network.bind_bootstrap_auth(config.auth_config());
     let auth_route_config = bootstrap_auth.auth_route_config.clone();
-    let resolution =
-        codex_cloud_config::ensure_config_server_login(bootstrap_auth, requirements, method)
-            .await?;
+    let resolution = codex_cloud_config::ensure_config_server_login(
+        bootstrap_auth,
+        requirements,
+        async move |_| method,
+    )
+    .await?;
     *config = crate::cloud_config::load_config_with_resolution(
         cli_config_overrides,
         Default::default(),
@@ -597,19 +600,12 @@ pub async fn run_login_with_device_code(
     run_interactive_login(
         cli_config_overrides,
         ConfigServerLoginMethod::DeviceCode {
+            browser_fallback: None,
             present: |prompt| eprintln!("{}", config_server_device_code_message(prompt)),
         },
         chatgpt_login,
     )
     .await
-}
-
-fn config_server_device_code_message(prompt: &OAuthDeviceCodePrompt) -> String {
-    let OAuthDeviceCodePrompt {
-        verification_uri,
-        user_code,
-    } = prompt;
-    format!("To sign in to the config server, open {verification_uri} and enter code {user_code}.")
 }
 
 /// Prefers device-code login (with `open_browser = false`) when headless environment is detected, but keeps
@@ -952,17 +948,19 @@ async fn logout_account(config: &Config, account_home: &Path) -> std::io::Result
                 if let Some((credential_name, issuer)) = saved_scope(&auth)
                     && seen_scopes.insert((credential_name.clone(), issuer.clone()))
                 {
-                    match EnterpriseOAuthCredentialGuard::acquire(
+                    match EnterpriseOAuthCredentialGuard::acquire_for_logout(
                         &credential_name,
                         &issuer,
+                        config.mcp_oauth_credentials_store_mode,
                         config.auth_keyring_backend_kind(),
                     )
                     .await
                     {
-                        Ok(guard) => {
+                        Ok(Some(guard)) => {
                             saved_cleanup_failed |= guard.delete_tokens().is_err();
                             saved_guards.push(guard);
                         }
+                        Ok(None) => {}
                         Err(_) => saved_cleanup_failed = true,
                     }
                 }
@@ -1037,13 +1035,13 @@ async fn logout_account(config: &Config, account_home: &Path) -> std::io::Result
             if !seen_scopes.insert((credential_name.clone(), profile.idp.issuer.clone())) {
                 return Ok(None);
             }
-            EnterpriseOAuthCredentialGuard::acquire(
+            EnterpriseOAuthCredentialGuard::acquire_for_logout(
                 &credential_name,
                 &profile.idp.issuer,
+                config.mcp_oauth_credentials_store_mode,
                 config.auth_keyring_backend_kind(),
             )
             .await
-            .map(Some)
         }
         .await;
         match enterprise_guard {
@@ -1169,6 +1167,7 @@ mod tests {
 
     #[test]
     fn config_server_device_code_prompt_shows_verification_url_and_code() {
+        insta::assert_snapshot!(codex_cloud_config::config_server_sign_in_message("https://login.example/authorize"), @"To sign in to the config server, open https://login.example/authorize");
         let prompt = OAuthDeviceCodePrompt {
             verification_uri: "https://login.example/device"
                 .parse()
