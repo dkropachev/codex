@@ -1,7 +1,7 @@
 //! Shared retry and transport fallback decisions for Responses requests.
 //! Required compaction shares sampling's retry policy. Optional post-turn work stays bounded.
 //! Content-filter guidance is recorded for sampling requests before retry decisions.
-//! Capacity errors retry indefinitely; other errors retain configured retry limits.
+//! Required work retries capacity errors indefinitely.
 
 use std::time::Duration;
 
@@ -117,7 +117,8 @@ pub(crate) async fn handle_response_stream_error(
             (RetryOperation::RemoteCompactionV2, Some(phase))
         }
     };
-    if matches!(err.details(), CodexErrorDetails::ServerOverloaded) {
+    let post_turn = matches!(phase, Some(CompactionPhase::PostTurn));
+    if !post_turn && matches!(err.details(), CodexErrorDetails::ServerOverloaded) {
         let delay = retry_state.capacity_retry_delay;
         let delay = err
             .server_retry_delay()
@@ -153,7 +154,6 @@ pub(crate) async fn handle_response_stream_error(
     };
     let retry_after = err.retry_after();
 
-    let post_turn = matches!(phase, Some(CompactionPhase::PostTurn));
     if turn_context
         .config
         .features
@@ -186,9 +186,7 @@ pub(crate) async fn handle_response_stream_error(
         max_retries = max_retries.min(MAX_POST_TURN_REMOTE_COMPACTION_RETRIES);
     }
     let requires_http_fallback = err.requires_http_fallback();
-    let switched = (requires_http_fallback
-        || (retry_state.retries >= max_retries
-            && !matches!(err.details(), CodexErrorDetails::ServerOverloaded)))
+    let switched = (requires_http_fallback || retry_state.retries >= max_retries)
         && client_session.try_switch_fallback_transport(&turn_context.session_telemetry, &err);
     if switched {
         // Changing transport must not bypass the server's retry deadline.
@@ -218,7 +216,17 @@ pub(crate) async fn handle_response_stream_error(
             retry_count == 1 && sess.services.model_client.responses_websocket_enabled();
         let long_first_wait =
             first_websocket_retry && should_report_first_websocket_retry(&err, delay);
-        if !first_websocket_retry || long_first_wait || cfg!(debug_assertions) {
+        if long_first_wait && matches!(err.details(), CodexErrorDetails::ServerOverloaded) {
+            sess.send_event(
+                turn_context,
+                EventMsg::StreamError(StreamErrorEvent {
+                    message: format!("Reconnecting... {retry_count}/{max_retries}"),
+                    codex_error_info: Some(err.to_codex_protocol_error()),
+                    additional_details: Some(err.to_string()),
+                }),
+            )
+            .await;
+        } else if !first_websocket_retry || long_first_wait || cfg!(debug_assertions) {
             sess.notify_stream_error(
                 turn_context,
                 format!("Reconnecting... {retry_count}/{max_retries}"),

@@ -4444,8 +4444,20 @@ async fn interrupt_during_pre_turn_compaction_network_wait_preserves_prompt(
     Ok(())
 }
 
+#[test_case::test_case(
+    sse_response(sse(vec![responses::ev_response_created("incomplete")]));
+    "incomplete_stream"
+)]
+#[test_case::test_case(
+    wiremock::ResponseTemplate::new(/*s*/ 503)
+        .insert_header("Retry-After", "0")
+        .set_body_json(json!({ "error": { "code": "server_is_overloaded" } }));
+    "server_overloaded"
+)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn post_turn_remote_compaction_keeps_its_shorter_retry_limit() -> Result<()> {
+async fn post_turn_remote_compaction_keeps_its_shorter_retry_limit(
+    failure: wiremock::ResponseTemplate,
+) -> Result<()> {
     skip_if_no_network!(Ok(()));
 
     let server = start_mock_server().await;
@@ -4457,14 +4469,12 @@ async fn post_turn_remote_compaction_keeps_its_shorter_retry_limit() -> Result<(
         ]),
     )
     .await;
-    let attempts = responses::mount_response_handler(&server, |_| {
-        sse_response(sse(vec![responses::ev_response_created("incomplete")]))
-    })
-    .await;
+    let attempts = responses::mount_response_handler(&server, move |_| failure.clone()).await;
     let test = test_codex()
         .with_config(|config| {
             config.model_auto_compact_token_limit = Some(200);
             config.model_post_turn_compact_threshold_percent = 50;
+            config.model_provider.request_max_retries = Some(0);
             config.model_provider.stream_max_retries = Some(5);
         })
         .build_with_auto_env(&server)
