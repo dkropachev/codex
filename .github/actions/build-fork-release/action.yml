@@ -228,6 +228,29 @@ runs:
           "${unpacked}/codex-resources/bwrap" --version >/dev/null
         fi
 
+    - name: Check x86-64 CLI startup without AVX or BMI2
+      if: ${{ inputs.target == 'x86_64-unknown-linux-musl' }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        sudo apt-get install -y --no-install-recommends qemu-user
+        codex_bin="${RUNNER_TEMP}/smoke-${TARGET}/bin/codex"
+        for cpu in Nehalem SandyBridge; do
+          echo "Checking codex exec on $cpu"
+          smoke_home="$(mktemp -d "${RUNNER_TEMP}/codex-smoke.XXXXXX")"
+          # --version skips TLS initialization. Reach the offline auth check.
+          status=0
+          CODEX_HOME="$smoke_home" timeout 60 qemu-x86_64 -cpu "$cpu" \
+            "$codex_bin" exec --skip-git-repo-check smoke </dev/null \
+            >"$smoke_home/exec.log" 2>&1 || status=$?
+          cat "$smoke_home/exec.log"
+          if [[ "$status" != 1 ]]; then
+            echo "Unexpected codex exec exit status on $cpu: $status" >&2
+            exit 1
+          fi
+          grep -q 'Not logged in' "$smoke_home/exec.log"
+        done
+
     - name: Ensure Cargo.lock is unchanged
       shell: bash
       working-directory: ${{ github.workspace }}/codex-rs
