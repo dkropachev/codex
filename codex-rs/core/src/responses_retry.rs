@@ -118,17 +118,33 @@ pub(crate) async fn handle_response_stream_error(
         }
     };
     let post_turn = matches!(phase, Some(CompactionPhase::PostTurn));
-    if !post_turn && matches!(err.details(), CodexErrorDetails::ServerOverloaded) {
-        let delay = retry_state.capacity_retry_delay;
-        let delay = err
-            .server_retry_delay()
-            .unwrap_or(delay)
-            .max(delay)
-            .min(MAX_CAPACITY_RETRY_DELAY);
-        retry_state.capacity_retries = retry_state.capacity_retries.saturating_add(/*rhs*/ 1);
+    let mut max_retries = turn_context.provider.info().stream_max_retries();
+    if post_turn && matches!(request, ResponsesStreamRequest::RemoteCompactionV2(_)) {
+        max_retries = max_retries.min(MAX_POST_TURN_REMOTE_COMPACTION_RETRIES);
+    }
+    if matches!(err.details(), CodexErrorDetails::ServerOverloaded) {
+        // Changing transport cannot help when the model itself is at capacity.
+        let retries = if post_turn {
+            if retry_state.retries >= max_retries {
+                return Err(err);
+            }
+            retry_state.retries += 1;
+            retry_state.retries
+        } else {
+            retry_state.capacity_retries =
+                retry_state.capacity_retries.saturating_add(/*rhs*/ 1);
+            retry_state.capacity_retries
+        };
+        let backoff = retry_state.capacity_retry_delay;
+        let delay = match err.server_retry_delay() {
+            Some(advice) if post_turn => advice,
+            Some(advice) => advice.max(backoff),
+            None => backoff,
+        }
+        .min(MAX_CAPACITY_RETRY_DELAY);
         warn!(
             turn_id = %turn_context.sub_id,
-            retries = retry_state.capacity_retries,
+            retries,
             ?delay,
             "model at capacity; waiting to retry"
         );
@@ -141,9 +157,10 @@ pub(crate) async fn handle_response_stream_error(
             }),
         )
         .await;
-        codex_client::record_retry!(retry_state.capacity_retries, delay, operation);
+        codex_client::record_retry!(retries, delay, operation);
         tokio::time::sleep(delay).await;
         retry_state.capacity_retry_delay = delay
+            .max(backoff)
             .saturating_mul(/*rhs*/ 2)
             .min(MAX_CAPACITY_RETRY_DELAY);
         return Ok(());
@@ -181,10 +198,6 @@ pub(crate) async fn handle_response_stream_error(
         return Ok(());
     }
 
-    let mut max_retries = turn_context.provider.info().stream_max_retries();
-    if post_turn && matches!(request, ResponsesStreamRequest::RemoteCompactionV2(_)) {
-        max_retries = max_retries.min(MAX_POST_TURN_REMOTE_COMPACTION_RETRIES);
-    }
     let requires_http_fallback = err.requires_http_fallback();
     let switched = (requires_http_fallback || retry_state.retries >= max_retries)
         && client_session.try_switch_fallback_transport(&turn_context.session_telemetry, &err);
@@ -216,17 +229,7 @@ pub(crate) async fn handle_response_stream_error(
             retry_count == 1 && sess.services.model_client.responses_websocket_enabled();
         let long_first_wait =
             first_websocket_retry && should_report_first_websocket_retry(&err, delay);
-        if long_first_wait && matches!(err.details(), CodexErrorDetails::ServerOverloaded) {
-            sess.send_event(
-                turn_context,
-                EventMsg::StreamError(StreamErrorEvent {
-                    message: format!("Reconnecting... {retry_count}/{max_retries}"),
-                    codex_error_info: Some(err.to_codex_protocol_error()),
-                    additional_details: Some(err.to_string()),
-                }),
-            )
-            .await;
-        } else if !first_websocket_retry || long_first_wait || cfg!(debug_assertions) {
+        if !first_websocket_retry || long_first_wait || cfg!(debug_assertions) {
             sess.notify_stream_error(
                 turn_context,
                 format!("Reconnecting... {retry_count}/{max_retries}"),
@@ -255,11 +258,10 @@ pub(crate) async fn handle_response_stream_error(
 fn should_report_first_websocket_retry(err: &CodexErr, delay: Duration) -> bool {
     err.retry_after().is_some()
         && delay >= LONG_RETRY_WAIT
-        && match err.details() {
-            CodexErrorDetails::ServerOverloaded => true,
-            CodexErrorDetails::RetryLimit(limit) => limit.status == StatusCode::TOO_MANY_REQUESTS,
-            _ => false,
-        }
+        && matches!(
+            err.details(),
+            CodexErrorDetails::RetryLimit(limit) if limit.status == StatusCode::TOO_MANY_REQUESTS
+        )
 }
 
 fn log_retry(

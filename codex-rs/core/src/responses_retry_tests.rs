@@ -6,11 +6,16 @@ use super::should_report_first_websocket_retry;
 use crate::realtime_history::RealtimeHistoryState;
 use crate::session::step_context::StepContext;
 use crate::session::tests::make_session_and_context;
+use crate::session::tests::make_session_and_context_with_auth_and_config_and_rx;
 use codex_analytics::CompactionPhase;
 use codex_http_client::RetryAfter;
+use codex_login::CodexAuth;
 use codex_protocol::error::CodexErr;
+use codex_protocol::error::CodexErrorDetails;
 use codex_protocol::error::RetryLimitReachedError;
 use codex_protocol::error::UnexpectedResponseError;
+use codex_protocol::protocol::CodexErrorInfo;
+use codex_protocol::protocol::EventMsg;
 use http::StatusCode;
 use pretty_assertions::assert_eq;
 use std::sync::Arc;
@@ -34,10 +39,6 @@ async fn first_websocket_retry_notice_requires_a_long_server_delay() {
     assert!(!should_report_first_websocket_retry(&err, delay));
     let err = err.with_retry_after(deadline);
     assert!(should_report_first_websocket_retry(&err, delay));
-    assert!(should_report_first_websocket_retry(
-        &CodexErr::ServerOverloaded.with_retry_after(deadline),
-        delay
-    ));
     for other in [
         limit(StatusCode::SERVICE_UNAVAILABLE),
         CodexErr::QuotaExceeded,
@@ -112,6 +113,70 @@ async fn capacity_retry_advice_stays_within_backoff_bounds() {
         let expected = Duration::from_secs(expected_seconds);
         assert!((expected..=expected + Duration::from_millis(/*millis*/ 1)).contains(&elapsed));
     }
+}
+
+#[tokio::test]
+async fn post_turn_capacity_retries_stop_without_disabling_websockets() {
+    let (session, turn_context, events) = make_session_and_context_with_auth_and_config_and_rx(
+        CodexAuth::from_api_key("test"),
+        Vec::new(),
+        |config| {
+            config.model_provider.supports_websockets = true;
+            config.model_provider.stream_max_retries = Some(5);
+        },
+    )
+    .await;
+    let step_context = StepContext::for_test(turn_context);
+    let mut client_session = session.services.model_client.new_session();
+    let mut retry_state = ResponsesStreamRetryState::default();
+    let request = ResponsesStreamRequest::RemoteCompactionV2(CompactionPhase::PostTurn);
+    assert!(session.services.model_client.responses_websocket_enabled());
+    tokio::time::pause();
+
+    for _ in 0..2 {
+        let start = Instant::now();
+        let advice = RetryAfter::from_delay(Duration::from_secs(/*secs*/ 600))
+            .expect("valid retry deadline");
+        handle_response_stream_error(
+            &mut retry_state,
+            CodexErr::ServerOverloaded.with_retry_after(advice),
+            &mut client_session,
+            &session,
+            &step_context,
+            request,
+        )
+        .await
+        .expect("post-turn capacity retry should be allowed");
+        let elapsed = Instant::now() - start;
+        let expected = Duration::from_secs(/*secs*/ 300);
+        assert!((expected..=expected + Duration::from_millis(/*millis*/ 1)).contains(&elapsed));
+    }
+
+    let error = handle_response_stream_error(
+        &mut retry_state,
+        CodexErr::ServerOverloaded,
+        &mut client_session,
+        &session,
+        &step_context,
+        request,
+    )
+    .await
+    .expect_err("post-turn capacity retry limit");
+    assert!(matches!(
+        error.details(),
+        CodexErrorDetails::ServerOverloaded
+    ));
+    assert!(session.services.model_client.responses_websocket_enabled());
+    let mut retry_errors = Vec::new();
+    while let Ok(event) = events.try_recv() {
+        if let EventMsg::StreamError(error) = event.msg {
+            retry_errors.push(error.codex_error_info);
+        }
+    }
+    assert_eq!(
+        retry_errors,
+        vec![Some(CodexErrorInfo::ServerOverloaded); 2]
+    );
 }
 
 #[test_case::test_case(ResponsesStreamRequest::Sampling; "sampling")]
