@@ -18,6 +18,7 @@ use codex_config::config_toml::AccountPoolDefinitionToml;
 use codex_config::config_toml::AccountPoolPolicyToml;
 use codex_config::config_toml::AccountPoolToml;
 use codex_protocol::account::PlanType;
+use codex_protocol::auth::AuthMode;
 
 use crate::CodexAuth;
 use crate::outbound_proxy::AuthRouteConfig;
@@ -212,6 +213,18 @@ impl AccountPoolManager {
 
     pub fn auth_cached(&self) -> Option<CodexAuth> {
         self.cached_auth_with_owner().map(|(auth, _)| auth)
+    }
+
+    pub(super) fn stored_auth_mode(&self) -> Option<AuthMode> {
+        self.pools
+            .get(&self.default_pool)?
+            .members
+            .iter()
+            .find_map(|member| {
+                let auth = member.manager.auth_cached_unpooled()?;
+                (auth.is_chatgpt_auth() && auth.get_token().is_ok_and(|token| !token.is_empty()))
+                    .then(|| auth.api_auth_mode())
+            })
     }
 
     pub fn activate_cached_auth(&self) -> Option<CodexAuth> {

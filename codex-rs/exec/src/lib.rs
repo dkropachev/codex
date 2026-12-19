@@ -1141,14 +1141,9 @@ async fn run_exec_session(args: ExecRunArgs) -> anyhow::Result<()> {
 
     // An overridden endpoint may supply credentials upstream. Only reject a
     // confirmed missing login for the built-in provider's default endpoint.
-    // Account pools select credentials later using the model's quota bucket.
     if !matches!(initial_operation, InitialOperation::ForkOnly)
         && config.model_provider_id == OPENAI_PROVIDER_ID
         && config.model_provider.base_url.is_none()
-        && !config
-            .account_pool
-            .as_ref()
-            .is_some_and(|pool| pool.enabled)
         && !is_workload_identity_selected()
         && let Ok(status) = client
             .request_typed::<GetAuthStatusResponse>(ClientRequest::GetAuthStatus {

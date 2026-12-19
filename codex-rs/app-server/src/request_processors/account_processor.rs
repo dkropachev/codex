@@ -1198,7 +1198,14 @@ impl AccountRequestProcessor {
                     }
                 }
                 None => GetAuthStatusResponse {
-                    auth_method: None,
+                    // A status-only caller can distinguish missing login from exhausted quota.
+                    auth_method: if !include_token && !do_refresh {
+                        self.auth_manager
+                            .stored_account_pool_auth_mode()
+                            .map(auth_mode_to_api)
+                    } else {
+                        None
+                    },
                     auth_token: None,
                     requires_openai_auth: Some(true),
                 },

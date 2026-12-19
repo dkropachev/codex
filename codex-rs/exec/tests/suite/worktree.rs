@@ -75,14 +75,12 @@ async fn worktree_start_and_fork_use_host_pool_and_preserve_legacy_resume() -> a
     )?;
     let pool = home.join("shared-worktrees");
     let other_pool = serde_json::to_string(&home.join("session-only-pool"))?;
-    fs::write(
-        home.join("config.toml"),
-        format!(
-            "sandbox_mode = \"workspace-write\"\nfeatures.worktrees = true\n[desktop]\ngit-worktree-root = {}\n[projects.{}]\ntrust_level = \"trusted\"\n",
-            serde_json::to_string(&pool)?,
-            serde_json::to_string(&source)?,
-        ),
-    )?;
+    let config_path = home.join("config.toml");
+    let config = format!(
+        "sandbox_mode = \"workspace-write\"\nfeatures.worktrees = true\n[desktop]\ngit-worktree-root = {}\n[projects.{}]\ntrust_level = \"trusted\"\n",
+        serde_json::to_string(&pool)?,
+        serde_json::to_string(&source)?,
+    );
     fs::write(
         home.join("demo.config.toml"),
         format!("features.worktrees = false\n[desktop]\ngit-worktree-root = {other_pool}\n"),
@@ -98,19 +96,26 @@ async fn worktree_start_and_fork_use_host_pool_and_preserve_legacy_resume() -> a
         base: None,
     })?;
     let manager = WorktreeManager::new(settings);
-    let mut signed_out = test.cmd();
-    for key in codex_protocol::shell_environment::NON_INHERITABLE_ENV_VARS {
-        signed_out.env_remove(key);
+    for pool_config in [
+        "",
+        "\n[account_pool]\nenabled = true\n[account_pool.pools.primary]\nprovider = 'openai'\npolicy = 'drain'\naccounts = ['signed-out']\n",
+    ] {
+        fs::write(&config_path, format!("{config}{pool_config}"))?;
+        let mut signed_out = test.cmd();
+        for key in codex_protocol::shell_environment::NON_INHERITABLE_ENV_VARS {
+            signed_out.env_remove(key);
+        }
+        signed_out
+            .env_remove("CODEX_API_KEY")
+            .env_remove("CODEX_ACCESS_TOKEN")
+            .env_remove("OPENAI_API_KEY")
+            .args(["--worktree", "hello"])
+            .assert()
+            .code(1)
+            .stderr(predicates::str::contains("Not logged in"));
+        assert!(manager.list(&source)?.is_empty());
     }
-    signed_out
-        .env_remove("CODEX_API_KEY")
-        .env_remove("CODEX_ACCESS_TOKEN")
-        .env_remove("OPENAI_API_KEY")
-        .args(["--worktree", "hello"])
-        .assert()
-        .code(1)
-        .stderr(predicates::str::contains("Not logged in"));
-    assert!(manager.list(&source)?.is_empty());
+    fs::write(config_path, config)?;
 
     let body = responses::sse(vec![
         responses::ev_response_created("response_1"),
