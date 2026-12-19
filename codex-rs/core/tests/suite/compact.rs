@@ -4445,18 +4445,31 @@ async fn interrupt_during_pre_turn_compaction_network_wait_preserves_prompt(
 }
 
 #[test_case::test_case(
-    sse_response(sse(vec![responses::ev_response_created("incomplete")]));
-    "incomplete_stream"
+    openai_model_provider,
+    sse_response(sse(vec![responses::ev_response_created("incomplete")])),
+    3;
+    "remote_incomplete_stream"
 )]
 #[test_case::test_case(
+    openai_model_provider,
     wiremock::ResponseTemplate::new(/*s*/ 503)
         .insert_header("Retry-After", "0")
-        .set_body_json(json!({ "error": { "code": "server_is_overloaded" } }));
-    "server_overloaded"
+        .set_body_json(json!({ "error": { "code": "server_is_overloaded" } })),
+    3;
+    "remote_server_overloaded"
+)]
+#[test_case::test_case(
+    local_compaction_provider,
+    wiremock::ResponseTemplate::new(/*s*/ 503)
+        .set_body_json(json!({ "error": { "code": "server_is_overloaded" } })),
+    1;
+    "local_server_overloaded_without_advice"
 )]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn post_turn_remote_compaction_keeps_its_shorter_retry_limit(
+async fn post_turn_compaction_preserves_its_retry_policy(
+    provider: fn(&MockServer) -> ModelProviderInfo,
     failure: wiremock::ResponseTemplate,
+    expected_attempts: usize,
 ) -> Result<()> {
     skip_if_no_network!(Ok(()));
 
@@ -4470,8 +4483,10 @@ async fn post_turn_remote_compaction_keeps_its_shorter_retry_limit(
     )
     .await;
     let attempts = responses::mount_response_handler(&server, move |_| failure.clone()).await;
+    let model_provider = provider(&server);
     let test = test_codex()
-        .with_config(|config| {
+        .with_config(move |config| {
+            config.model_provider = model_provider;
             config.model_auto_compact_token_limit = Some(200);
             config.model_post_turn_compact_threshold_percent = 50;
             config.model_provider.request_max_retries = Some(0);
@@ -4481,7 +4496,7 @@ async fn post_turn_remote_compaction_keeps_its_shorter_retry_limit(
         .await?;
 
     test.submit_text_turn("answer before compacting").await?;
-    assert_eq!(attempts.requests().len(), 3);
+    assert_eq!(attempts.requests().len(), expected_attempts);
     Ok(())
 }
 

@@ -124,6 +124,14 @@ pub(crate) async fn handle_response_stream_error(
     }
     if matches!(err.details(), CodexErrorDetails::ServerOverloaded) {
         // Changing transport cannot help when the model itself is at capacity.
+        let advice = err.server_retry_delay();
+        if matches!(
+            request,
+            ResponsesStreamRequest::LocalCompaction(CompactionPhase::PostTurn)
+        ) && advice.is_none()
+        {
+            return Err(err);
+        }
         let retries = if post_turn {
             if retry_state.retries >= max_retries {
                 return Err(err);
@@ -136,7 +144,7 @@ pub(crate) async fn handle_response_stream_error(
             retry_state.capacity_retries
         };
         let backoff = retry_state.capacity_retry_delay;
-        let delay = match err.server_retry_delay() {
+        let delay = match advice {
             Some(advice) if post_turn => advice,
             Some(advice) => advice.max(backoff),
             None => backoff,
