@@ -628,6 +628,7 @@ named credentials from `CODEX_HOME/accounts`.
 
 #### Test cases
 
+- Exec can select a Spark account route after regular quota is exhausted: codex-rs/exec/tests/suite/account_pool__ignore_user_config.rs:exec_tries_spark_route_when_regular_quota_is_exhausted
 - Ignoring user config preserves account-pool authentication and explicit API-key precedence: codex-rs/exec/tests/suite/account_pool__ignore_user_config.rs:exec_ignore_user_config_prefers_codex_api_key_over_account_pool,exec_ignore_user_config_preserves_account_pool_auth
 
 ### otel (telemetry and export behavior)
