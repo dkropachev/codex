@@ -7,20 +7,21 @@ use super::WorldStateHash;
 use super::WorldStateSection;
 use super::WorldStateUpdate;
 use crate::context::ContextualUserFragment;
-use codex_context_fragments::AnnotatedContent;
-use codex_context_fragments::message_from_parts;
 use codex_protocol::models::ContentItem;
 use codex_protocol::models::ContentItemKind;
-use codex_protocol::models::ContentItemMetadata;
 use codex_protocol::models::input_text;
 use codex_protocol::openai_models::PersistentTurnBudget;
 use codex_utils_output_truncation::TruncationPolicy;
 use codex_utils_output_truncation::truncate_text;
+use codex_utils_string::truncate_middle_with_marker;
 use serde::Deserialize;
 use serde::Serialize;
 
 // Reserve 200 estimated tokens for the replacement notice, truncation marker, and XML markers.
 const MAX_PERSISTENT_MODE_BODY_TOKENS: usize = 9_800;
+// Leave room for framing even when JSON escaping expands each byte sixfold.
+const MAX_TURN_BUDGET_INSTRUCTIONS_BYTES: usize = 5_000;
+const MAX_TURN_BUDGET_DEADLINE_BYTES: usize = 800;
 const REPLACEMENT_NOTICE: &str = "These persistent-mode instructions replace all previously provided persistent-mode instructions.";
 const REMOVAL_NOTICE: &str =
     "The previously provided persistent-mode instructions no longer apply.";
@@ -150,11 +151,46 @@ pub(crate) struct PersistentTurnBudgetSnapshot {
 
 impl PersistentTurnBudgetState {
     pub(crate) fn new(turn_id: &str, budget: &PersistentTurnBudget, deadline: &str) -> Self {
+        let deadline_message = (budget.deadline_template.len() <= MAX_TURN_BUDGET_DEADLINE_BYTES)
+            .then(|| budget.deadline_template.replace("{{ deadline }}", deadline))
+            .filter(|message| message.len() <= MAX_TURN_BUDGET_DEADLINE_BYTES)
+            // Keep the actual deadline when an oversized template cannot be sent.
+            .unwrap_or_else(|| format!("Finish by {deadline}."));
         Self::Active {
             turn_id: turn_id.to_owned(),
-            instructions: budget.instructions.to_string(),
-            deadline_message: budget.deadline_template.replace("{{ deadline }}", deadline),
+            instructions: truncate_middle_with_marker(
+                &budget.instructions,
+                MAX_TURN_BUDGET_INSTRUCTIONS_BYTES,
+                "\n[turn budget instructions truncated]\n",
+            ),
+            deadline_message,
         }
+    }
+}
+
+struct PersistentTurnBudgetFragment {
+    text: String,
+}
+
+impl ContextualUserFragment for PersistentTurnBudgetFragment {
+    fn content_kind(&self) -> ContentItemKind {
+        ContentItemKind("persistent_mode.turn_budget".into())
+    }
+
+    fn role(&self) -> &'static str {
+        "developer"
+    }
+
+    fn markers(&self) -> (&'static str, &'static str) {
+        Self::type_markers()
+    }
+
+    fn type_markers() -> (&'static str, &'static str) {
+        ("", "")
+    }
+
+    fn body(&self) -> ContentItem {
+        input_text(self.text.clone())
     }
 }
 
@@ -208,16 +244,11 @@ impl WorldStateSection for PersistentTurnBudgetState {
                 (current, text)
             }
         };
-        let part = AnnotatedContent::text(
-            text,
-            ContentItemKind("persistent_mode.turn_budget".into()),
-            ContentItemMetadata::harness(),
-        );
         (
             Some(current),
-            vec![WorldStateUpdate::item(message_from_parts(
-                "developer",
-                vec![part],
+            // Keep the budget after the other initial developer messages.
+            vec![WorldStateUpdate::item(ContextualUserFragment::into(
+                PersistentTurnBudgetFragment { text },
             ))],
         )
     }

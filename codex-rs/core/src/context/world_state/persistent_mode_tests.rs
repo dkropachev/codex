@@ -1,5 +1,8 @@
 //! Covers persistent-context transitions independently of effort selection.
 
+use codex_context_fragments::AnnotatedContent;
+use codex_context_fragments::message_from_parts;
+use codex_protocol::models::ContentItemMetadata;
 use codex_protocol_test_support::ContentItemTestExt;
 
 use super::*;

@@ -1041,6 +1041,50 @@ async fn persistent_deadline_refreshes_only_on_new_turns() -> Result<()> {
     Ok(())
 }
 
+#[tokio::test]
+async fn persistent_turn_budget_bounds_catalog_text_and_preserves_deadline() -> Result<()> {
+    use codex_protocol::openai_models::PersistentTurnBudget;
+    use core_test_support::responses::mount_sse_once;
+
+    skip_if_no_network!(Ok(()));
+    let server = start_mock_server().await;
+    let response = mount_sse_once(&server, sse(vec![ev_completed("done")])).await;
+    let test = super::current_time_reminder::test_codex_with_advancing_clock()
+        .with_config(|config| {
+            configure_scenario_catalog(config);
+            config.model_reasoning_effort = Some(ReasoningEffort::Persistent);
+        })
+        .with_model_info_override("gpt-6-astra", |model| {
+            let messages = model.model_messages.get_or_insert_default();
+            messages.persistent_turn_budget = Some(PersistentTurnBudget {
+                instructions: format!("Verify the data. {} Report the result.", "é".repeat(10_000))
+                    .into(),
+                deadline_template: format!("{} {{{{ deadline }}}}", "Very long text. ".repeat(800))
+                    .into(),
+                budget_seconds: 3600,
+                refresh_interval_seconds: None,
+            });
+        })
+        .build_with_auto_env(&server)
+        .await?;
+    test.submit_text_turn("Verify the report.").await?;
+
+    let request = response.single_request();
+    let messages = request.message_input_texts("developer");
+    let budget = messages
+        .iter()
+        .find(|text| text.starts_with("<developer_instructions>Verify the data."))
+        .expect("persistent turn budget");
+    assert!(budget.len() < 10_000);
+    assert!(budget.contains("[turn budget instructions truncated]"));
+    assert!(budget.contains("Report the result.</developer_instructions>"));
+    assert_eq!(
+        super::current_time_reminder::persistent_deadlines(&request),
+        vec!["2026-06-17 18:34:15"]
+    );
+    Ok(())
+}
+
 async fn unattended_persistent_requests(
     refresh_interval_seconds: Option<u32>,
 ) -> Result<Vec<core_test_support::responses::ResponsesRequest>> {
