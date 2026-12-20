@@ -147,9 +147,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04]
+        os: ${{ fromJSON(inputs.native_linux_only && '["ubuntu-24.04"]' || '["ubuntu-24.04","macos-15"]') }}
         partition: [core, tui, rest]
-        include: ${{ fromJSON(inputs.native_linux_only && '[]' || '[{"os":"macos-15","partition":"all"}]') }}
     env:
       RUST_TARGET: ${{ matrix.os == 'ubuntu-24.04' && 'x86_64-unknown-linux-gnu' || 'aarch64-apple-darwin' }}
     runs-on: ${{ matrix.os }}
@@ -221,7 +220,7 @@ jobs:
             "${bazel_targets[@]}"
 
       - name: Report disk usage after build failure
-        if: failure() && runner.os == 'Linux'
+        if: failure()
         shell: bash
         run: df -h "${BAZEL_OUTPUT_BASE:-$GITHUB_WORKSPACE}"
 

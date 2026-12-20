@@ -13,7 +13,7 @@ cd "${repo_root}"
 # workflow is meant to catch.
 # The normal test job covers the Wine smoke test; omit its downloaded runtime
 # and cross-compile from this build-only release sweep.
-# The largest native test binaries get separate Linux runners so each shard
+# The largest native test binaries get separate runners so each shard
 # only keeps its own linked outputs and their inputs on disk.
 case "${1:-all}" in
   core)

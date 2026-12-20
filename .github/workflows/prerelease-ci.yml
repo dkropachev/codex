@@ -1,6 +1,6 @@
 name: pre-release-ci
 
-# Validate Linux release builds and native Windows smoke tests when a PR opts in.
+# Run the tag's cross-platform checks before merging an opted-in PR.
 on:
   workflow_dispatch:
     inputs:
@@ -28,7 +28,6 @@ jobs:
     if: ${{ (github.event_name == 'workflow_dispatch' && inputs.suite == 'full') || contains(github.event.pull_request.labels.*.name, 'pre-release-ci') }}
     uses: ./.github/workflows/bazel.yml
     with:
-      native_linux_only: true
       uncached_tests: ${{ github.event_name != 'workflow_dispatch' || inputs.uncached_tests }}
     secrets: inherit
 

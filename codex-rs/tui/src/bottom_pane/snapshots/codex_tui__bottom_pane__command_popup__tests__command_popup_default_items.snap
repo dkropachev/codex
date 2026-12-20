@@ -27,7 +27,7 @@ expression: commands
 /preferences - configure Codex preferences
 /recap - summarize the current conversation now
 /agents - open the agent command center
-/side - start a side conversation in an ephemeral fork
+/side - start a side conversation
 /copy - copy the last response or part of it
 /export - export the conversation as markdown
 /raw - toggle raw scrollback mode for copy-friendly terminal selection
@@ -36,17 +36,17 @@ expression: commands
 /mention - mention a file
 /status - show current session configuration and token usage
 /daemon - Manage the local background server
+/rc - manage remote control for the local background server
 /warnings - view retained warnings and diagnostic details
 /cd - change the current working directory
 /pwd - show the current working directory
 /title - configure which items appear in the terminal title
 /statusline - configure which items appear in the status line
 /theme - choose a syntax highlighting theme
-/pets - choose or hide the terminal pet
-/mcp - list MCP tools; use /mcp verbose or /mcp login <name>
+/mcp - list MCP tools; /mcp verbose or /mcp login <name> [--environment <id>]
 /logout - log out of Codex
 /exit - exit Codex
-/feedback - send logs to maintainers
+/feedback - send logs to maintainers or save a ZIP
 /rollout - print the rollout file path
 /ps - list background terminals
 /stop - stop all background terminals
