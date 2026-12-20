@@ -35,17 +35,13 @@ jobs:
       matrix:
         target: ${{ fromJSON(inputs.native_linux_only && '["x86_64-unknown-linux-gnu","x86_64-unknown-linux-musl"]' || '["x86_64-unknown-linux-gnu","x86_64-unknown-linux-musl","aarch64-unknown-linux-gnu","aarch64-unknown-linux-musl","x86_64-apple-darwin","aarch64-apple-darwin"]') }}
         partition: [cli, execution, extensions, core, app-server, rest]
-        exclude:
-          - target: aarch64-unknown-linux-gnu
-          - target: aarch64-unknown-linux-musl
-        include: ${{ fromJSON(inputs.native_linux_only && '[]' || '[{"target":"aarch64-unknown-linux-gnu","partition":"all"},{"target":"aarch64-unknown-linux-musl","partition":"all"}]') }}
     uses: ./.github/workflows/platform-bazel-tests.yml
     with:
       runner: ${{ endsWith(matrix.target, '-apple-darwin') && 'macos-15' || (startsWith(matrix.target, 'aarch64-') && 'ubuntu-24.04-arm' || 'ubuntu-24.04') }}
       target: ${{ matrix.target }}
-      test_partition: ${{ matrix.partition || 'all' }}
+      test_partition: ${{ matrix.partition }}
       cache_test_results: ${{ !inputs.uncached_tests }}
-      local_test_jobs: ${{ matrix.partition == 'all' && 4 || 2 }}
+      local_test_jobs: 2
       native_linux_only: ${{ inputs.native_linux_only || false }}
     secrets: inherit
 
@@ -148,7 +144,7 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(inputs.native_linux_only && '["ubuntu-24.04"]' || '["ubuntu-24.04","macos-15"]') }}
-        partition: [core, tui, rest]
+        partition: [core, tui, app-server, rest]
     env:
       RUST_TARGET: ${{ matrix.os == 'ubuntu-24.04' && 'x86_64-unknown-linux-gnu' || 'aarch64-apple-darwin' }}
     runs-on: ${{ matrix.os }}

@@ -24,11 +24,15 @@ case "${1:-all}" in
   tui)
     printf '%s\n' "//codex-rs/tui/..."
     ;;
+  app-server)
+    printf '%s\n' "//codex-rs/app-server/..."
+    ;;
   rest)
     printf '%s\n' \
       "//codex-rs/..." \
       "-//codex-rs/core/..." \
       "-//codex-rs/tui/..." \
+      "-//codex-rs/app-server/..." \
       "-//codex-rs/v8-poc:all"
     ;;
   all)
