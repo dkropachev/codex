@@ -85,9 +85,6 @@ impl App {
         app_server: &mut AppServerSession,
         event: AppEvent,
     ) -> Result<AppRunControl> {
-        if self.confirm_deferred_discard_app_event(&event) {
-            return Ok(AppRunControl::Continue);
-        }
         let from_agents_overview = matches!(event, AppEvent::ForkAgentsOverviewThreadReady { .. });
         let event = if let AppEvent::ForkAgentsOverviewThreadReady { thread_id } = event {
             if self.current_displayed_thread_id() != Some(thread_id)
@@ -107,6 +104,9 @@ impl App {
         }
         if matches!(event, AppEvent::ForkCurrentSession { .. }) {
             self.chat_widget.fork_in_progress = false;
+        }
+        if !from_agents_overview && self.confirm_deferred_discard_app_event(&event) {
+            return Ok(AppRunControl::Continue);
         }
         if self.reconnect.offline && matches!(event, AppEvent::Exit(ExitMode::ShutdownFirst)) {
             return Ok(AppRunControl::Exit(ExitReason::UserRequested));
@@ -801,6 +801,8 @@ impl App {
                     .chat_widget
                     .discard_deferred_handoff(source_thread_id, generation)
                 {
+                    // The confirmed command can queue an app action after the plan is gone.
+                    self.drain_confirmed_handoff_command = true;
                     match action {
                         DeferredDiscardAction::Command(command) => {
                             self.chat_widget.dispatch_command(command);
@@ -816,12 +818,8 @@ impl App {
                     }
                 }
             }
-            AppEvent::DiscardDeferredHandoff {
-                source_thread_id,
-                generation,
-            } => {
-                self.chat_widget
-                    .discard_deferred_handoff(source_thread_id, generation);
+            AppEvent::DiscardDeferredHandoff { .. } => {
+                unreachable!("deferred handoff discard is handled during view routing");
             }
             AppEvent::StayInHandoff {
                 source_thread_id,

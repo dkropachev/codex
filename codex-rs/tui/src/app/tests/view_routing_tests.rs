@@ -8,6 +8,7 @@ use crate::app::thread_attachment::PreparedAttachment;
 use crate::app::thread_views::ThreadView;
 use crate::backend_id::ThreadKey;
 use crate::bottom_pane::QueuedInputAction;
+use crate::chatwidget::UserMessage;
 use crate::tui::test_support::make_test_tui;
 use codex_app_server_client::AppServerEvent;
 use pretty_assertions::assert_eq;
@@ -1406,6 +1407,76 @@ async fn server_permission_confirmation_settles_its_editor_after_switching() -> 
     assert!(!app.chat_widget.maybe_send_next_queued_input());
     activate_view(&mut app, first).await;
     assert_one_submission(&mut app, &mut tui, &mut server, &mut events).await?;
+    server.shutdown().await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn parked_editor_replays_handoff_continuations_on_reactivation() -> Result<()> {
+    let (mut app, mut tui, mut server, mut events) = Box::pin(live_app()).await?;
+    let source = start_primary(&mut app, &mut server).await?;
+    let (other, _) = add_parked_widget(&mut app, &mut tui);
+    let sender = app.chat_widget.event_sender().clone();
+    assert!(app.thread_views.switch(other).is_some());
+
+    for _ in 0..2 {
+        sender.send(AppEvent::AutomaticHandoffCandidate {
+            thread_id: source.thread_id,
+        });
+    }
+    sender.send(AppEvent::StartHandoffTransfer {
+        source_thread_id: source.thread_id,
+        plan_turn_id: "planning-turn".into(),
+        generation: 1,
+        plan: "Finish the work".into(),
+    });
+    sender.send(AppEvent::AdvanceAutomaticHandoffPlanning {
+        source_thread_id: source.thread_id,
+        generation: 2,
+    });
+    sender.send(AppEvent::StartDeferredHandoffTransfer {
+        source_thread_id: source.thread_id,
+        plan_turn_id: "deferred-planning-turn".into(),
+        generation: 3,
+        plan: "Finish the deferred work".into(),
+        user_message: UserMessage::from("Implement the plan"),
+    });
+    sender.send(AppEvent::StayInHandoff {
+        source_thread_id: source.thread_id,
+        generation: 4,
+    });
+    drain_app_events(&mut app, &mut tui, &mut server, &mut events).await?;
+    assert!(app.pop_deferred_view_event().is_none());
+
+    activate_view(&mut app, source).await;
+    let deferred: Vec<_> = std::iter::from_fn(|| app.pop_deferred_view_event()).collect();
+    let handoff_events: Vec<_> = deferred
+        .into_iter()
+        .filter_map(|event| app.route_thread_view_event(&tui, &server, event))
+        .filter(|event| {
+            matches!(
+                event,
+                AppEvent::AutomaticHandoffCandidate { .. }
+                    | AppEvent::StartHandoffTransfer { .. }
+                    | AppEvent::StartDeferredHandoffTransfer { .. }
+                    | AppEvent::AdvanceAutomaticHandoffPlanning { .. }
+                    | AppEvent::StayInHandoff { .. }
+            )
+        })
+        .collect();
+    assert_matches!(
+        handoff_events.as_slice(),
+        [
+            AppEvent::AutomaticHandoffCandidate { thread_id: candidate },
+            AppEvent::StartHandoffTransfer { source_thread_id: transfer, generation: 1, .. },
+            AppEvent::AdvanceAutomaticHandoffPlanning { source_thread_id: planning, generation: 2 },
+            AppEvent::StartDeferredHandoffTransfer { source_thread_id: deferred, generation: 3, user_message, .. },
+            AppEvent::StayInHandoff { source_thread_id: stay, generation: 4 },
+        ] if [candidate, transfer, planning, deferred, stay]
+            .into_iter()
+            .all(|thread_id| *thread_id == source.thread_id)
+            && user_message == &UserMessage::from("Implement the plan")
+    );
     server.shutdown().await?;
     Ok(())
 }

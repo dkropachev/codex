@@ -7,6 +7,7 @@
 
 use super::owned_transcript::tests::buffer_text;
 use super::*;
+use crate::backend_id::BackendId;
 use crate::chatwidget::tests::make_chatwidget_manual_with_sender;
 use crate::test_support::boxed_future;
 use codex_models_manager::test_support::construct_model_info_offline_for_tests;
@@ -16,6 +17,10 @@ pub(crate) use super::cloud_switch_wait::ClipboardHandoff;
 pub(crate) use super::cloud_switch_wait::wait_for_cloud_switch;
 
 impl App {
+    pub(super) fn bind_test_backend(&mut self, backend_id: BackendId) {
+        self.app_server_backend_id = Some(backend_id);
+    }
+
     pub(super) fn handle_consolidate_agent_message(
         &mut self,
         tui: &mut tui::Tui,
@@ -169,6 +174,7 @@ pub(crate) async fn make_test_app() -> Box<App> {
         retained_analytics: None,
         pending_thread_switch_resets: 0,
         pending_input_drain: None,
+        drain_confirmed_handoff_command: false,
         enhanced_keys_supported: false,
         keymap: crate::keymap::RuntimeKeymap::defaults(),
         key_chord_matcher: crate::keymap::KeyChordMatcher::default(),

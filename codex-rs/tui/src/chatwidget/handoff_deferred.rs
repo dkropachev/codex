@@ -284,7 +284,7 @@ impl ChatWidget {
     pub(crate) fn confirm_deferred_discard_app_action(
         &mut self,
         action_label: &str,
-        action: crate::bottom_pane::SelectionAction,
+        action: impl Fn() -> AppEvent + Send + Sync + 'static,
     ) -> bool {
         let Some(pending) = self.handoff_state.pending.as_ref() else {
             return false;
@@ -300,8 +300,8 @@ impl ChatWidget {
                     tx.send(AppEvent::DiscardDeferredHandoff {
                         source_thread_id,
                         generation,
+                        action: Box::new(action()),
                     });
-                    action(tx);
                 })],
                 dismiss_on_select: true,
                 ..Default::default()

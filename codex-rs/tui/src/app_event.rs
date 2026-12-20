@@ -891,6 +891,7 @@ pub(crate) enum AppEvent {
     DiscardDeferredHandoff {
         source_thread_id: ThreadId,
         generation: u64,
+        action: Box<AppEvent>,
     },
 
     /// Keep planning in the source thread after dismissing the ask prompt.

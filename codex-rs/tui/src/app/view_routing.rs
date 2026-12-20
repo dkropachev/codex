@@ -138,25 +138,60 @@ impl App {
         server: &AppServerSession,
         event: AppEvent,
     ) -> Option<AppEvent> {
-        let AppEvent::ThreadViewEvent { view_id, mut event } = event else {
-            return Some(event);
+        let event = match event {
+            AppEvent::ThreadViewEvent { view_id, event }
+                if self.chat_widget.view_id() == &view_id =>
+            {
+                if let AppEvent::CodexOp(AppCommand::UserTurn {
+                    client_user_message_id,
+                    ..
+                }) = &*event
+                    && !self
+                        .chat_widget
+                        .accept_user_turn_dispatch(client_user_message_id)
+                {
+                    return None;
+                }
+                *event
+            }
+            AppEvent::ThreadViewEvent { view_id, event } => {
+                return self.route_parked_view_event(tui, server, view_id, *event);
+            }
+            event => event,
         };
-        if self.chat_widget.view_id() == &view_id {
-            if let AppEvent::CodexOp(AppCommand::UserTurn {
-                client_user_message_id,
-                ..
-            }) = &*event
-                && !self
-                    .chat_widget
-                    .accept_user_turn_dispatch(client_user_message_id)
+        if let AppEvent::DiscardDeferredHandoff {
+            source_thread_id,
+            generation,
+            action,
+        } = event
+        {
+            if self.reconnect.offline
+                && !matches!(action.as_ref(), AppEvent::Exit(ExitMode::ShutdownFirst))
             {
                 return None;
             }
-            return Some(*event);
+            if self
+                .chat_widget
+                .discard_deferred_handoff(source_thread_id, generation)
+            {
+                crate::session_log::log_inbound_app_event(&action);
+                return Some(*action);
+            }
+            return None;
         }
+        Some(event)
+    }
+
+    fn route_parked_view_event(
+        &mut self,
+        tui: &tui::Tui,
+        server: &AppServerSession,
+        view_id: crate::backend_id::ThreadViewId,
+        mut event: AppEvent,
+    ) -> Option<AppEvent> {
         // These events address persistent stores independently of the displayed backend.
         if matches!(
-            &*event,
+            &event,
             AppEvent::AppendMessageHistoryEntry { .. }
                 | AppEvent::LookupMessageHistoryEntry { .. }
                 | AppEvent::LookupMessageHistoryBatch { .. }
@@ -166,7 +201,7 @@ impl App {
                 .backend_id
                 .is_none_or(|id| id == server.backend_id()))
         {
-            return Some(*event);
+            return Some(event);
         }
         let key = view_id.parked_key()?;
         if self
@@ -178,7 +213,7 @@ impl App {
         {
             return None;
         }
-        if let AppEvent::InsertHistoryCell(cell) = &mut *event {
+        if let AppEvent::InsertHistoryCell(cell) = &mut event {
             if key.backend_id == server.backend_id() {
                 self.prepare_collab_history(server, cell.as_mut());
                 self.link_viewed_image(cell.as_mut(), &self.app_server_target);
@@ -188,7 +223,7 @@ impl App {
         }
         self.thread_views
             .get_including_voice_mut(key, &mut self.background_voice)?
-            .apply_background_event(tui, *event);
+            .apply_background_event(tui, event);
         None
     }
 
@@ -386,6 +421,10 @@ impl ThreadView {
             | AppEvent::OpenReviewBranchPicker { .. }
             | AppEvent::OpenReviewCommitPicker { .. }
             | AppEvent::OpenReviewCustomPrompt { .. }
+            | AppEvent::StartHandoffTransfer { .. }
+            | AppEvent::StartDeferredHandoffTransfer { .. }
+            | AppEvent::AdvanceAutomaticHandoffPlanning { .. }
+            | AppEvent::StayInHandoff { .. }
             | AppEvent::CodexOp(
                 AppCommand::RunUserShellCommand { .. }
                 | AppCommand::UserTurn { .. }
@@ -409,6 +448,7 @@ impl ThreadView {
             }
             // Refreshes coalesce; navigation and terminal-wide actions expire with focus.
             AppEvent::RefreshThreadUsage { .. }
+            | AppEvent::AutomaticHandoffCandidate { .. }
             | AppEvent::RefreshStatusLineWorkspaceHeadline { .. }
             | AppEvent::RestoreBackgroundTerminals(_)
             | AppEvent::RefreshWindowsSandbox { .. }

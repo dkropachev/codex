@@ -421,11 +421,6 @@ impl App {
         }
     }
 
-    #[cfg(test)]
-    pub(super) fn bind_test_backend(&mut self, backend_id: BackendId) {
-        self.app_server_backend_id = Some(backend_id);
-    }
-
     pub(super) fn active_thread_id(&self) -> Option<ThreadId> {
         self.thread_views.current().source.as_ref()?;
         self.current_displayed_thread_id()

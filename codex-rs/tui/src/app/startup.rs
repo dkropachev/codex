@@ -210,15 +210,22 @@ impl App {
 
     /// Apply queued app events before input can cross a backend or side-chat switch.
     pub(super) fn can_read_terminal_after_thread_switch(
-        &self,
+        &mut self,
         tui: &tui::Tui,
         app_event_rx: &mpsc::UnboundedReceiver<AppEvent>,
     ) -> bool {
+        let mailbox_empty = app_event_rx.is_empty();
+        if mailbox_empty {
+            self.drain_confirmed_handoff_command = false;
+        }
         self.focus_updates.is_empty()
             && self.pending_input_drain.is_none()
             && self.pending_thread_switch_resets == 0
-            && (app_event_rx.is_empty()
+            && (mailbox_empty
                 || (!self.chat_widget.has_pending_submission()
+                    && !self.chat_widget.handoff_mode_active()
+                    && !self.chat_widget.has_pending_deferred_handoff()
+                    && !self.drain_confirmed_handoff_command
                     && !self.backtrack.revert_queued
                     && !self.config.features.enabled(Feature::TuiMultiBackend)
                     && !self.side_retention_enabled(tui)
@@ -1210,6 +1217,7 @@ See the Codex keymap documentation for supported actions and examples."
             retained_analytics: None,
             pending_thread_switch_resets: 0,
             pending_input_drain: None,
+            drain_confirmed_handoff_command: false,
             status_line_invalid_items_warned: status_line_invalid_items_warned.clone(),
             terminal_title_invalid_items_warned: terminal_title_invalid_items_warned.clone(),
             feedback: feedback.clone(),

@@ -102,7 +102,7 @@ impl HandoffLocalBlocker {
 }
 
 impl ChatWidget {
-    pub(super) fn handoff_mode_active(&self) -> bool {
+    pub(crate) fn handoff_mode_active(&self) -> bool {
         self.handoff_state.active.is_some() && self.active_mode_kind() == ModeKind::Plan
     }
 

@@ -635,6 +635,7 @@ pub(crate) struct App {
     pub(crate) retained_analytics: Option<Box<crate::analytics::AnalyticsView>>,
     pending_thread_switch_resets: usize,
     pending_input_drain: Option<ThreadTransition>,
+    drain_confirmed_handoff_command: bool,
 
     pub(crate) enhanced_keys_supported: bool,
     pub(crate) keymap: RuntimeKeymap,
