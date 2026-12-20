@@ -11,9 +11,13 @@ use pretty_assertions::assert_eq;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering;
 
-#[derive(Debug)]
-struct Session;
+#[derive(Debug, Default)]
+struct Session {
+    refreshes: AtomicUsize,
+}
 
 impl GatewayTokenProvider for Session {
     fn access_token<'a>(
@@ -21,6 +25,9 @@ impl GatewayTokenProvider for Session {
         rejected: Option<&'a str>,
     ) -> Pin<Box<dyn Future<Output = std::io::Result<String>> + Send + 'a>> {
         Box::pin(async move {
+            if rejected.is_some() {
+                self.refreshes.fetch_add(/*val*/ 1, Ordering::Relaxed);
+            }
             match rejected {
                 None => Ok("saved".into()),
                 Some("saved") => Ok("renewed".into()),
@@ -59,9 +66,11 @@ async fn check_gateway_export(name: &str) {
                 Ok((mut stream, _)) => {
                     let (path, headers, body) =
                         read_http_request(&mut stream).expect("read the OTLP batch");
+                    // Keep rejecting metrics to exercise the end of the refresh budget.
+                    let reject_replay = path.ends_with("/metrics");
                     let attempts = requests.entry(path).or_default();
                     attempts.push((headers, body));
-                    let status = if attempts.len() == 1 {
+                    let status = if attempts.len() == 1 || reject_replay {
                         "401 Unauthorized"
                     } else {
                         "200 OK"
@@ -79,6 +88,7 @@ async fn check_gateway_export(name: &str) {
         }
         requests
     });
+    let session = Arc::new(Session::default());
     let exporter = |signal| {
         let endpoint = format!("http://{address}/tenant/v1/{signal}");
         OtelExporter::OtlpHttp {
@@ -88,7 +98,7 @@ async fn check_gateway_export(name: &str) {
                     name: name.into(),
                     scheme: "Bearer".into(),
                 },
-                session: Arc::new(Session),
+                session: session.clone(),
             })),
             endpoint,
             headers: HashMap::from([("x-api-key".into(), "collector-only".into())]),
@@ -102,7 +112,8 @@ async fn check_gateway_export(name: &str) {
         .await
         .expect("flush all three signals");
     let received = collector.join().expect("join the test gateway");
-    assert_eq!(received.len(), 3);
+    assert_eq!(received.len(), SIGNALS.len());
+    assert_eq!(session.refreshes.load(Ordering::Relaxed), SIGNALS.len());
     for signal in SIGNALS {
         let attempts = &received[&format!("/tenant/v1/{signal}")];
         assert_eq!(attempts.len(), 2);
