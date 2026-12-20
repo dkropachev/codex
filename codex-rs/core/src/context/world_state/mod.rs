@@ -75,6 +75,7 @@ pub(crate) use multi_agent_usage_hint::MultiAgentUsageHintState;
 pub(crate) use permissions::PermissionDescription;
 pub(crate) use permissions::PermissionsState;
 pub(crate) use persistent_mode::PersistentModeState;
+pub(crate) use persistent_mode::PersistentTurnBudgetState;
 pub(crate) use plugins_instructions::PluginsInstructionsState;
 pub(crate) use pull_request_context::PullRequestContextState;
 pub(crate) use realtime::RealtimeState;
