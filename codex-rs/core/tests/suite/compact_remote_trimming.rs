@@ -1,6 +1,7 @@
 //! Checks request-history trimming at the streamed remote compaction boundary.
 
 use super::*;
+use codex_history::ResponseItemEnvelope;
 use core_test_support::apps_test_server::configure_search_capable_model;
 use pretty_assertions::assert_eq;
 use test_case::test_case;
@@ -13,6 +14,68 @@ fn compact_response() -> String {
         }),
         responses::ev_completed("compact"),
     ])
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn remote_compact_v2_keeps_short_riff_tool_audio_that_fits_by_duration() -> Result<()> {
+    skip_if_no_network!(Ok(()));
+
+    let harness = TestCodexHarness::with_auto_env_builder(
+        test_codex()
+            .with_auth(CodexAuth::create_dummy_chatgpt_auth_for_testing())
+            .with_model_info_override("gpt-5.5", |model| {
+                model.input_modalities.push(InputModality::Audio);
+            })
+            .with_config(|config| {
+                config.model_context_window = Some(6_000);
+                config.base_instructions = Some("Summarize the conversation.".into());
+            }),
+    )
+    .await?;
+    // PCM16 with a complete sample payload and a RIFF size four bytes short.
+    // The original encoded charge exceeds the context window; the duration fits.
+    let mut wav = BASE64_STANDARD
+        .decode("UklGRiIAAABXQVZFZm10IBAAAAABAAEAwF0AAIC7AAACABAAZGF0YQIAAAAAAA==")?;
+    let data_bytes = 26_400_u32;
+    wav[4..8].copy_from_slice(&(32 + data_bytes).to_le_bytes());
+    wav[40..44].copy_from_slice(&data_bytes.to_le_bytes());
+    wav.resize(44 + data_bytes as usize, /*value*/ 0);
+    let audio_url = codex_utils_audio::audio_data_url("audio/wav", &wav);
+    let audio = json!([{"type": "input_audio", "audio_url": audio_url}]);
+    let call: ResponseItem = serde_json::from_value(json!({
+        "type": "function_call", "call_id": "recording", "name": "recording", "arguments": "{}",
+    }))?;
+    let output = ResponseItemEnvelope {
+        item: serde_json::from_value(json!({
+            "type": "function_call_output", "call_id": "recording", "output": audio,
+        }))?,
+        metadata: Some(CodexHarnessMetadata {
+            tool_audio_budget_applied: true,
+            tool_audio_tokens: Some(codex_utils_output_truncation::approx_token_count(
+                &audio_url,
+            )),
+            ..Default::default()
+        }),
+    };
+    let codex = harness
+        .test()
+        .thread_manager
+        .start_thread(StartThreadOptions {
+            initial_history: InitialHistory::Forked(vec![
+                RolloutItem::ResponseItem(call.into()),
+                RolloutItem::ResponseItem(output),
+            ]),
+            ..StartThreadOptions::new(harness.test().config.clone())
+        })
+        .await?
+        .thread;
+    let mock = mount_sse_once(harness.server(), compact_response()).await;
+    codex.submit(Op::Compact).await?;
+    wait_for_turn_complete(&codex).await;
+
+    let request = mock.single_request();
+    assert_eq!(request.function_call_output("recording")["output"], audio);
+    Ok(())
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

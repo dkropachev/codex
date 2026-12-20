@@ -1607,15 +1607,27 @@ pub(crate) fn estimate_annotated_item_token_count(
         .as_ref()
         .filter(|metadata| metadata.tool_audio_budget_applied)
         .and_then(|metadata| metadata.tool_audio_tokens);
-    estimate_output_item_token_count(&envelope.item, durations, audio_tokens)
+    estimate_output_item_token_count(
+        &envelope.item,
+        durations,
+        audio_tokens,
+        FileAudioDurations::context_reference_tokens,
+    )
 }
+
+type AudioTokenEstimate = fn(&FileAudioDurations, &AudioReference) -> usize;
 
 fn estimate_output_item_token_count(
     item: &ResponseItem,
     durations: &FileAudioDurations,
     audio_tokens: Option<usize>,
+    estimate_audio_tokens: AudioTokenEstimate,
 ) -> i64 {
-    let estimated = estimate_item_token_count_with_audio(item, durations);
+    let estimated = approx_tokens_from_byte_count_i64(estimate_response_item_model_visible_bytes(
+        item,
+        durations,
+        estimate_audio_tokens,
+    ));
     let Some(audio_tokens) = audio_tokens else {
         return estimated;
     };
@@ -1627,18 +1639,21 @@ fn estimate_output_item_token_count(
     let FunctionCallOutputBody::ContentItems(parts) = &output.body else {
         return estimated;
     };
-    let fallback_tokens = parts.iter().fold(0_usize, |sum, part| {
+    // The stored charge was measured with the admission estimator. Subtract
+    // that same estimate so any context adjustment for inline clips survives.
+    let admission_tokens = parts.iter().fold(0_usize, |sum, part| {
         let FunctionCallOutputContentItem::InputAudio { audio } = part else {
             return sum;
         };
         sum.saturating_add(durations.reference_tokens(audio))
     });
-    if fallback_tokens == 0 {
+    if admission_tokens == 0 {
         return estimated;
     }
     estimated
-        .saturating_sub(i64::try_from(fallback_tokens).unwrap_or(i64::MAX))
+        .saturating_sub(i64::try_from(admission_tokens).unwrap_or(i64::MAX))
         .saturating_add(i64::try_from(audio_tokens).unwrap_or(i64::MAX))
+        .max(0)
 }
 
 fn bound_model_context_output_item(
@@ -1646,8 +1661,15 @@ fn bound_model_context_output_item(
     durations: &FileAudioDurations,
     audio_tokens: Option<usize>,
 ) -> ResponseItem {
-    let estimate =
-        |item: &ResponseItem| estimate_output_item_token_count(item, durations, audio_tokens);
+    // Keep the persisted tool output budget when replay applies the final item limit.
+    let estimate = |item: &ResponseItem| {
+        estimate_output_item_token_count(
+            item,
+            durations,
+            audio_tokens,
+            FileAudioDurations::reference_tokens,
+        )
+    };
     if estimate(&item) <= i64::try_from(MAX_MODEL_CONTEXT_ITEM_TOKENS).unwrap_or(i64::MAX) {
         return item;
     }
@@ -1845,6 +1867,7 @@ pub(crate) fn estimate_item_token_count_with_audio(
     approx_tokens_from_byte_count_i64(estimate_response_item_model_visible_bytes(
         item,
         audio_durations,
+        FileAudioDurations::context_reference_tokens,
     ))
 }
 
@@ -1874,6 +1897,7 @@ static ORIGINAL_IMAGE_ESTIMATE_CACHE: LazyLock<OriginalImageEstimateCache> = Laz
 fn estimate_response_item_model_visible_bytes(
     item: &ResponseItem,
     audio_durations: &FileAudioDurations,
+    estimate_audio_tokens: AudioTokenEstimate,
 ) -> i64 {
     match item {
         ResponseItem::Message { content, .. } => content
@@ -1886,7 +1910,7 @@ fn estimate_response_item_model_visible_bytes(
                     estimate_image_reference_bytes(image, *detail)
                 }
                 ContentItem::InputAudio { audio } => {
-                    estimate_audio_reference_bytes(audio, audio_durations)
+                    estimate_audio_reference_bytes(estimate_audio_tokens(audio_durations, audio))
                 }
             })
             .fold(0i64, i64::saturating_add),
@@ -1945,7 +1969,7 @@ fn estimate_response_item_model_visible_bytes(
             namespace,
             output,
             ..
-        } => estimate_function_output_bytes(&output.body, audio_durations)
+        } => estimate_function_output_bytes(&output.body, audio_durations, estimate_audio_tokens)
             .saturating_add(text_bytes(call_id.as_deref().unwrap_or_default()))
             .saturating_add(text_bytes(name.as_deref().unwrap_or_default()))
             .saturating_add(text_bytes(namespace.as_deref().unwrap_or_default())),
@@ -1954,7 +1978,7 @@ fn estimate_response_item_model_visible_bytes(
             name,
             output,
             ..
-        } => estimate_function_output_bytes(&output.body, audio_durations)
+        } => estimate_function_output_bytes(&output.body, audio_durations, estimate_audio_tokens)
             .saturating_add(text_bytes(call_id))
             .saturating_add(text_bytes(name.as_deref().unwrap_or_default())),
         // These payloads are themselves JSON arguments, rather than transport envelopes
@@ -2096,17 +2120,14 @@ pub(crate) fn estimate_image_reference_bytes(
     }
 }
 
-fn estimate_audio_reference_bytes(
-    audio: &AudioReference,
-    audio_durations: &FileAudioDurations,
-) -> i64 {
-    let tokens = audio_durations.reference_tokens(audio);
+fn estimate_audio_reference_bytes(tokens: usize) -> i64 {
     i64::try_from(approx_bytes_for_tokens(tokens)).unwrap_or(i64::MAX)
 }
 
 fn estimate_function_output_bytes(
     output: &FunctionCallOutputBody,
     audio_durations: &FileAudioDurations,
+    estimate_audio_tokens: AudioTokenEstimate,
 ) -> i64 {
     match output {
         FunctionCallOutputBody::Text(text) => text_bytes(text),
@@ -2118,7 +2139,7 @@ fn estimate_function_output_bytes(
                     estimate_image_reference_bytes(image, *detail)
                 }
                 FunctionCallOutputContentItem::InputAudio { audio } => {
-                    estimate_audio_reference_bytes(audio, audio_durations)
+                    estimate_audio_reference_bytes(estimate_audio_tokens(audio_durations, audio))
                 }
                 FunctionCallOutputContentItem::EncryptedContent { encrypted_content } => {
                     i64::try_from(estimate_encrypted_function_output_length(

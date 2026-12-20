@@ -267,6 +267,29 @@ async fn producer_bounded_audio_keeps_siblings_after_a_transcript_miss() {
 }
 
 #[tokio::test]
+async fn short_riff_tool_audio_uses_the_original_admission_charge() {
+    use serde_json::json;
+
+    // One PCM16 sample with a RIFF size four bytes short. Its recovered duration
+    // fits the budget, while its original encoded-size charge exceeds it.
+    let url =
+        "data:audio/wav;base64,UklGRiIAAABXQVZFZm10IBAAAAABAAEAwF0AAIC7AAACABAAZGF0YQIAAAAAAA==";
+    let audio = AudioReference::Inline {
+        audio_url: url.to_string(),
+    };
+    assert_eq!(
+        FileAudioDurations::default().context_reference_tokens(&audio),
+        1
+    );
+    let caption = json!({"type":"input_text","text":"caption"});
+    let parts = json!([caption, {"type":"input_audio","audio_url":url}]);
+    assert_eq!(
+        prepared_tool_output(parts, Default::default(), /*limit*/ 10).await,
+        json!([caption, {"type":"input_text","text":"[omitted 1 audio items ...]"}])
+    );
+}
+
+#[tokio::test]
 async fn zero_cost_invalid_audio_cannot_expand_into_unbounded_error_text() {
     use codex_history::CodexHarnessMetadata;
     use serde_json::json;

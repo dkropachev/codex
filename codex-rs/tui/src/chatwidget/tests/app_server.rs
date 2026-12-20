@@ -663,8 +663,14 @@ async fn safety_buffering_ignores_hidden_stale_and_historical_updates() {
             .details(),
         None
     );
-    assert!(!render_bottom_popup(&chat, /*width*/ 80).contains(SAFETY_BUFFERING_HEADER_TEXT));
-    assert!(!render_bottom_popup(&chat, /*width*/ 80).contains("Stop this attempt and retry?"));
+    let popup = normalize_working_snapshot(render_bottom_popup(&chat, /*width*/ 80));
+    assert!(!popup.contains(SAFETY_BUFFERING_HEADER_TEXT));
+    assert!(!popup.contains("Stop this attempt and retry?"));
+    let status = popup
+        .lines()
+        .next()
+        .expect("the status row should be visible");
+    insta::assert_snapshot!(status, @"• Working (0s • esc to interrupt)");
 }
 
 #[tokio::test]
