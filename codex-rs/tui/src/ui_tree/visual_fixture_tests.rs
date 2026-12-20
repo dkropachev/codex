@@ -355,9 +355,10 @@ fn render_fixtures() {
     } else {
         Mode::Compare
     };
-    // Bazel hands these same captures to the read-only CI verifier.
-    let local = mode == Mode::Compare && !codex_utils_cargo_bin::runfiles_available();
-    let scratch = (local && output.is_none()).then(|| tempfile::tempdir().unwrap());
+    // Bazel supplies Python for Linux tests through the test launcher.
+    let verify_layout = mode == Mode::Compare
+        && (cfg!(target_os = "linux") || !codex_utils_cargo_bin::runfiles_available());
+    let scratch = (verify_layout && output.is_none()).then(|| tempfile::tempdir().unwrap());
     let output = output.or_else(|| scratch.as_ref().map(|dir| dir.path().to_owned()));
     if let Some(dir) = &output {
         std::fs::create_dir_all(dir).unwrap();
@@ -477,13 +478,19 @@ fn render_fixtures() {
         .unwrap();
     }
     assert!(failures.is_empty(), "failed UI Tree fixtures: {failures:?}");
-    if local {
+    if verify_layout {
         let script =
             codex_utils_cargo_bin::find_resource!("tools/ui_tree/fixture_layout.py").unwrap();
+        let references =
+            codex_utils_cargo_bin::find_resource!("tests/fixtures/ui_tree/web-parity.json")
+                .unwrap();
         let result = Command::new(if cfg!(windows) { "python" } else { "python3" })
+            .arg("-B")
             .arg(script)
             .arg("--captures")
             .arg(output.unwrap())
+            .arg("--fixtures")
+            .arg(references.parent().expect("UI Tree fixture directory"))
             .output()
             .expect("run the offline UI Tree verifier with Python 3");
         assert!(

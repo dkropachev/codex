@@ -32,21 +32,11 @@ the captures. Missing, duplicate or unexpected captures make the report
 incomplete and fail verification. This inventory is generated locally and
 does not restrict adding or removing fixtures.
 
-CI reuses captures from the GNU Linux Bazel tests of the candidate merge
-revision. The same required job verifies its snapshots and
-digests. For the optional before images, CI reconstructs the checked-in
-base cells and verifies their pixel digests. A missing or broken base
-preview leaves the candidate checks in force. No base build is required.
-
-The HTML report and PR comment share per-variant failures and the first
-changed cell property. For example, a changed link destination remains
+The local HTML report verifies pixel digests and includes per-variant
+failures and the first changed cell property. A changed link destination remains
 visible after regeneration even when its pixels match the base. An
 incomplete run records its errors in `incomplete.json` and cannot supply a
 verified `captures.json`. Keep failures distinct from intentional changes.
-
-The publisher runs on the default branch and treats artifacts as untrusted
-data. It checks the live PR revisions, tested merge parents and run attempt
-before updating one comment. A clean run retires earlier warnings.
 
 After changing the input, viewport, or renderer, regenerate the expected text,
 styles, and digest from the actual terminal cells. Review the generated diff
@@ -71,8 +61,8 @@ and back, and rendering at a nonzero viewport origin.
 
 Every Markdown variant participates. Rust resolves the input and viewport,
 paints the terminal and exports the actual cells. A normal Cargo fixture run
-uses Python 3 (standard library only) to compare those cells offline. GNU Linux
-Bazel CI runs the same verifier on the collected captures. The browser runs
+uses Python 3 (standard library only) to compare those cells offline. Linux
+Bazel tests run the same verifier from the fixture test. The browser runs
 only during a deliberate reference refresh.
 
 `web-parity.json` pins the browser profile, viewport, tree, measured glyphs

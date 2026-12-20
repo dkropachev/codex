@@ -3,7 +3,10 @@
 import argparse
 import json
 from pathlib import Path
+import sys
 
+# Load the checked-in sibling modules even when Python disables the script path.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from compare_layout import compare
 import layout_assertions as assertions
 import layout_expectations as expectations
@@ -82,6 +85,7 @@ def main():
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--captures", type=Path, required=True)
+    parser.add_argument("--fixtures", type=Path, default=FIXTURES)
     parser.add_argument("--write-proposals", type=Path)
     args = parser.parse_args()
     if args.write_proposals:
@@ -89,7 +93,7 @@ def main():
     cases, errors = read_captures(capture_files(args.captures, None))
     if errors:
         raise SystemExit("\n".join(errors))
-    _, problems = verify(cases, proposals=args.write_proposals)
+    _, problems = verify(cases, args.fixtures / "fixture-layout", args.write_proposals)
     for key, messages in problems.items():
         for message in messages:
             print(f"{key}: {message}")
