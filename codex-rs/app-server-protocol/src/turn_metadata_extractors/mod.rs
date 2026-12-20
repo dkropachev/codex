@@ -7,7 +7,7 @@ mod attachments;
 mod web_search;
 
 /// Storage format shared by compatible records. Use a new tag for incompatible record semantics.
-pub const FORMAT: i64 = 4096;
+pub const FORMAT: i64 = 4097;
 
 type Records = Vec<ThreadTurnMetadataRecord>;
 

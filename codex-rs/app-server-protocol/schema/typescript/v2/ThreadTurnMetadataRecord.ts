@@ -9,4 +9,4 @@ export type ThreadTurnMetadataRecord = { "type": "steer" } & ThreadTurnMetadataS
 /**
  * Original message ID supplied by the client, only at content index zero.
  */
-clientId?: string, } | { "type": "attachment" } & ThreadTurnMetadataAttachment | { "type": "webSearch" } & ThreadTurnMetadataWebSearch;
+clientId: string | null, } | { "type": "attachment" } & ThreadTurnMetadataAttachment | { "type": "webSearch" } & ThreadTurnMetadataWebSearch;

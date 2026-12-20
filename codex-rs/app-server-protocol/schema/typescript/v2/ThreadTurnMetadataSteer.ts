@@ -7,4 +7,4 @@ export type ThreadTurnMetadataSteer = { contentIndex: number,
 /**
  * Original message ID supplied by the client, only at content index zero.
  */
-clientId?: string, input: UserInput, };
+clientId: string | null, input: UserInput, };

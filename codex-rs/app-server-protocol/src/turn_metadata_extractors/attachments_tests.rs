@@ -33,7 +33,7 @@ fn supplied_images_keep_paths_and_original_preview_indexes() {
                 "type": "steer", "contentIndex": 0, "clientId": "voice-1",
                 "input": {"type": "text", "text": "Compare", "text_elements": []}
             },
-            {"type": "steerInlineImage", "contentIndex": 1}
+            {"type": "steerInlineImage", "contentIndex": 1, "clientId": null}
         ])
     );
 }

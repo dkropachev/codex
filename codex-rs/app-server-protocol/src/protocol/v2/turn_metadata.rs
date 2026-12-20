@@ -36,8 +36,8 @@ pub enum ThreadTurnMetadataRecord {
         #[ts(rename = "contentIndex")]
         content_index: u32,
         /// Original message ID supplied by the client, only at content index zero.
-        #[serde(rename = "clientId", default, skip_serializing_if = "Option::is_none")]
-        #[ts(rename = "clientId", optional)]
+        #[serde(rename = "clientId")]
+        #[ts(rename = "clientId")]
         client_id: Option<String>,
     },
     Attachment(ThreadTurnMetadataAttachment),
@@ -50,8 +50,6 @@ pub enum ThreadTurnMetadataRecord {
 pub struct ThreadTurnMetadataSteer {
     pub content_index: u32,
     /// Original message ID supplied by the client, only at content index zero.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
     pub client_id: Option<String>,
     pub input: super::UserInput,
 }
