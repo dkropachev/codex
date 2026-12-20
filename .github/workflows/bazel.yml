@@ -186,6 +186,7 @@ jobs:
       - name: bazel build verify-release-build targets
         env:
           BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+          CODEX_BUILDBUDDY_RESOURCE_PROFILE: ${{ vars.CODEX_BUILDBUDDY_RESOURCE_PROFILE || 'auto' }}
           PARTITION: ${{ matrix.partition }}
         shell: bash
         run: |
@@ -205,6 +206,16 @@ jobs:
             --build_metadata=TAG_job=verify-release-build
             --build_metadata=TAG_rust_debug_assertions=off
           )
+
+          # The hosted Linux runner has repeatedly shut down while linking
+          # the Core test binaries. Reuse the blocking CI remote build setup.
+          if [[ "$RUNNER_OS" == "Linux" && "$PARTITION" == "core" ]]; then
+            if [[ -n "$BUILDBUDDY_API_KEY" ]]; then
+              bazel_build_args+=(--config=ci-linux)
+            else
+              bazel_build_args+=(--jobs=1)
+            fi
+          fi
 
           bazel_target_lines="$(bash ./scripts/list-bazel-release-targets.sh "$PARTITION")"
           bazel_targets=()
