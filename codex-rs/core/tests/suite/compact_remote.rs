@@ -1195,6 +1195,70 @@ async fn remote_compact_v2_budgets_persisted_file_audio_atomically(
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn unreadable_inline_audio_does_not_trigger_pre_turn_compaction() -> Result<()> {
+    skip_if_no_network!(Ok(()));
+    let mut extensions = ExtensionRegistryBuilder::new();
+    extensions.thread_lifecycle_contributor(Arc::new(ThreadIdle));
+    let harness = TestCodexHarness::with_auto_env_builder(
+        test_codex()
+            .with_extensions(Arc::new(extensions.build()))
+            .with_auth(CodexAuth::create_dummy_chatgpt_auth_for_testing())
+            .with_config(|config| {
+                let _ = config.features.enable(Feature::RemoteCompactionV2);
+                config.model_auto_compact_token_limit = Some(15_000);
+            })
+            .with_model_info_override("gpt-5.5", |model| {
+                model.input_modalities.push(InputModality::Audio);
+            }),
+    )
+    .await?;
+    let mock = responses::mount_sse_sequence(
+        harness.server(),
+        vec![
+            sse(vec![
+                responses::ev_assistant_message("initial", "ready"),
+                responses::ev_completed_with_tokens("initial", /*total_tokens*/ 500),
+            ]),
+            sse(vec![
+                responses::ev_assistant_message("follow-up", "done"),
+                responses::ev_completed("follow-up"),
+            ]),
+        ],
+    )
+    .await;
+    let test = harness.test();
+    test.submit_text_turn("Establish a server usage count")
+        .await?;
+
+    // The next turn estimates the clip added after the provider reported usage.
+    // The 12,000-token cap fits the threshold, while the encoded size exceeds it.
+    ThreadIdle::wait(&test.codex).await;
+    let audio_url = codex_utils_audio::audio_data_url("audio/wav", &[0; 48_000]);
+    test.codex
+        .inject_response_items(vec![serde_json::from_value(json!({
+            "type": "message",
+            "role": "user",
+            "content": [{"type": "input_audio", "audio_url": audio_url}],
+        }))?])
+        .await?;
+    let follow_up = "Continue after the recording";
+    test.submit_text_turn(follow_up).await?;
+
+    let requests = mock.requests();
+    assert_eq!(requests.len(), 2);
+    assert!(
+        requests[1]
+            .message_input_texts("user")
+            .contains(&follow_up.to_string())
+    );
+    assert_eq!(
+        requests[1].message_input_audio_urls("user"),
+        vec![audio_url],
+    );
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn remote_compact_v2_enforces_aggregate_image_budget_across_messages() -> Result<()> {
     skip_if_no_network!(Ok(()));
 

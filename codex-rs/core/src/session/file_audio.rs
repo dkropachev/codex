@@ -57,6 +57,18 @@ impl FileAudioDurations {
         }
     }
 
+    pub(crate) fn context_reference_tokens(&self, audio: &AudioReference) -> usize {
+        match audio {
+            AudioReference::File { file_id } => self.tokens(file_id),
+            AudioReference::Inline { audio_url } if can_use_audio_cache() => {
+                codex_utils_audio::estimate_inline_audio_context_tokens(audio_url)
+            }
+            AudioReference::Inline { audio_url } => {
+                codex_utils_audio::estimate_inline_audio_context_tokens_without_cache(audio_url)
+            }
+        }
+    }
+
     /// Reserve the full per-recording allowance when duration is unavailable.
     pub(crate) fn responses_samples(&self, audio: &AudioReference) -> u64 {
         let samples = match audio {
