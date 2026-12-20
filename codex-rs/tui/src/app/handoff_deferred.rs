@@ -1,48 +1,41 @@
 //! App-level actions that would discard a deferred handoff when changing threads.
 
 use super::*;
-use crate::bottom_pane::SelectionAction;
+
+type DeferredAppAction = Box<dyn Fn() -> AppEvent + Send + Sync>;
 
 impl App {
     pub(super) fn confirm_deferred_discard_app_event(&mut self, event: &AppEvent) -> bool {
         if !self.chat_widget.has_pending_deferred_handoff() {
             return false;
         }
-        let action: Option<(&str, SelectionAction)> = match event {
+        let action: Option<(&str, DeferredAppAction)> = match event {
             AppEvent::NewSession { name } => {
                 let name = name.clone();
                 Some((
                     "start a new session",
-                    Box::new(move |tx| {
-                        tx.send(AppEvent::NewSession { name: name.clone() });
-                    }),
+                    Box::new(move || AppEvent::NewSession { name: name.clone() }),
                 ))
             }
             AppEvent::ClearUi { name } => {
                 let name = name.clone();
                 Some((
                     "clear this session",
-                    Box::new(move |tx| {
-                        tx.send(AppEvent::ClearUi { name: name.clone() });
-                    }),
+                    Box::new(move || AppEvent::ClearUi { name: name.clone() }),
                 ))
             }
             AppEvent::ImplementPlanInFreshSession { plan } => {
                 let plan = plan.clone();
                 Some((
                     "clear this session",
-                    Box::new(move |tx| {
-                        tx.send(AppEvent::ImplementPlanInFreshSession { plan: plan.clone() });
-                    }),
+                    Box::new(move || AppEvent::ImplementPlanInFreshSession { plan: plan.clone() }),
                 ))
             }
             AppEvent::ForkCurrentSession { name } => {
                 let name = name.clone();
                 Some((
                     "fork this session",
-                    Box::new(move |tx| {
-                        tx.send(AppEvent::ForkCurrentSession { name: name.clone() });
-                    }),
+                    Box::new(move || AppEvent::ForkCurrentSession { name: name.clone() }),
                 ))
             }
             AppEvent::RevertSessionForPromptEdit {
@@ -55,12 +48,10 @@ impl App {
                 let prompt = prompt.clone();
                 Some((
                     "edit an earlier prompt",
-                    Box::new(move |tx| {
-                        tx.send(AppEvent::RevertSessionForPromptEdit {
-                            thread_id,
-                            selected_cell: Arc::clone(&selected_cell),
-                            prompt: prompt.clone(),
-                        });
+                    Box::new(move || AppEvent::RevertSessionForPromptEdit {
+                        thread_id,
+                        selected_cell: Arc::clone(&selected_cell),
+                        prompt: prompt.clone(),
                     }),
                 ))
             }
@@ -69,30 +60,25 @@ impl App {
                 let name = name.clone();
                 Some((
                     "start a managed worktree",
-                    Box::new(move |tx| {
-                        tx.send(AppEvent::StartManagedWorktree {
-                            mode,
-                            name: name.clone(),
-                        });
+                    Box::new(move || AppEvent::StartManagedWorktree {
+                        mode,
+                        name: name.clone(),
                     }),
                 ))
             }
             AppEvent::ArchiveCurrentThread => Some((
                 "archive this session",
-                Box::new(|tx| tx.send(AppEvent::ArchiveCurrentThread)),
+                Box::new(|| AppEvent::ArchiveCurrentThread),
             )),
             AppEvent::DeleteCurrentThread => Some((
                 "delete this session",
-                Box::new(|tx| tx.send(AppEvent::DeleteCurrentThread)),
+                Box::new(|| AppEvent::DeleteCurrentThread),
             )),
             AppEvent::Exit(mode) if *mode != ExitMode::Immediate => {
                 let mode = *mode;
-                Some((
-                    "quit Codex",
-                    Box::new(move |tx| tx.send(AppEvent::Exit(mode))),
-                ))
+                Some(("quit Codex", Box::new(move || AppEvent::Exit(mode))))
             }
-            AppEvent::Logout => Some(("log out", Box::new(|tx| tx.send(AppEvent::Logout)))),
+            AppEvent::Logout => Some(("log out", Box::new(|| AppEvent::Logout))),
             _ => None,
         };
         action.is_some_and(|(label, action)| {

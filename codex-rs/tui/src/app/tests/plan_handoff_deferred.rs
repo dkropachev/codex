@@ -231,6 +231,27 @@ async fn new_session_event_confirms_before_discarding_deferred_plan() -> Result<
         .handle_key_event(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
     app.chat_widget
         .handle_key_event(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    let confirmation = std::iter::from_fn(|| events.try_recv().ok())
+        .find(|event| matches!(event, AppEvent::DiscardDeferredHandoff { .. }))
+        .expect("new-session discard confirmation");
+    app.reconnect.offline = true;
+    app.handle_event(&mut tui, &mut app_server, confirmation)
+        .await?;
+    assert_eq!(app.chat_widget.thread_id(), Some(source_thread_id));
+    assert!(app.chat_widget.has_pending_deferred_handoff());
+    app.reconnect.offline = false;
+
+    app.handle_event(
+        &mut tui,
+        &mut app_server,
+        AppEvent::NewSession { name: None },
+    )
+    .await?;
+    app.chat_widget
+        .handle_key_event(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+    app.chat_widget
+        .handle_key_event(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    assert!(!app.can_read_terminal_after_thread_switch(&tui, &events));
     let actions: Vec<_> = std::iter::from_fn(|| events.try_recv().ok())
         .filter(|event| {
             matches!(
@@ -239,7 +260,11 @@ async fn new_session_event_confirms_before_discarding_deferred_plan() -> Result<
             )
         })
         .collect();
-    assert_eq!(actions.len(), 2);
+    assert_matches!(
+        actions.as_slice(),
+        [AppEvent::DiscardDeferredHandoff { action, .. }]
+            if matches!(action.as_ref(), AppEvent::NewSession { name: None })
+    );
     for action in actions {
         app.handle_event(&mut tui, &mut app_server, action).await?;
     }
@@ -297,6 +322,53 @@ async fn confirmed_inline_handoff_discards_pending_plan_and_preserves_arguments(
         codex_app_server_protocol::UserInput::Text { text, .. }
             if text.contains("keep the final check")
     )));
+    proxy.abort();
+    Ok(())
+}
+
+#[tokio::test]
+async fn confirmed_clear_drains_its_action_before_terminal_navigation() -> Result<()> {
+    let (mut app, mut events, mut ops) = make_test_app_with_channels().await;
+    let (mut app_server, _requests, proxy) =
+        session_lifecycle_requests::start_recording_app_server_with_history(
+            &app.config,
+            session_lifecycle_requests::HistoryCapabilities::HandoffPlanPage,
+            /*blocked_thread_list*/ None,
+            /*failed_thread_name*/ None,
+            crate::app_server_session::ThreadParamsMode::Embedded,
+            LoaderOverrides::default(),
+        )
+        .await?;
+    let source_thread_id = prepare_handoff_plan_on_server(
+        &mut app,
+        &mut events,
+        &mut ops,
+        &mut app_server,
+        "/handoff --defer",
+    )
+    .await?;
+    while events.try_recv().is_ok() {}
+    let mut tui = crate::tui::test_support::make_test_tui()?;
+    tui.pause_events();
+
+    app.chat_widget.dispatch_command(SlashCommand::Clear);
+    app.chat_widget
+        .handle_key_event(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+    app.chat_widget
+        .handle_key_event(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    let confirmation = std::iter::from_fn(|| events.try_recv().ok())
+        .find(|event| matches!(event, AppEvent::ConfirmDeferredHandoffDiscard { .. }))
+        .expect("clear discard confirmation");
+    app.handle_event(&mut tui, &mut app_server, confirmation)
+        .await?;
+
+    assert!(!app.chat_widget.has_pending_deferred_handoff());
+    assert!(!app.can_read_terminal_after_thread_switch(&tui, &events));
+    let clear = std::iter::from_fn(|| events.try_recv().ok())
+        .find(|event| matches!(event, AppEvent::ClearUi { .. }))
+        .expect("confirmed clear");
+    app.handle_event(&mut tui, &mut app_server, clear).await?;
+    assert_ne!(app.chat_widget.thread_id(), Some(source_thread_id));
     proxy.abort();
     Ok(())
 }
@@ -369,13 +441,12 @@ async fn prompt_edit_requires_confirmation_before_discarding_deferred_plan() -> 
             )
         })
         .collect();
-    assert_eq!(actions.len(), 2);
-    for action in actions {
-        if matches!(action, AppEvent::RevertSessionForPromptEdit { .. }) {
-            break;
-        }
-        app.handle_event(&mut tui, &mut app_server, action).await?;
-    }
+    let [action]: [AppEvent; 1] = actions.try_into().expect("one confirmed action");
+    assert_matches!(
+        app.route_thread_view_event(&tui, &app_server, action),
+        Some(AppEvent::RevertSessionForPromptEdit { thread_id, .. })
+            if thread_id == source_thread_id
+    );
     assert!(!app.chat_widget.has_pending_deferred_handoff());
     proxy.abort();
     Ok(())

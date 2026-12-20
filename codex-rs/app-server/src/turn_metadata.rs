@@ -15,7 +15,8 @@ mod reader;
 mod schema;
 mod worker;
 
-const CACHE_FILE: &str = "turn_metadata_1.sqlite";
+// Servers using the previous record format can keep reading their own cache.
+const CACHE_FILE: &str = "turn_metadata_2.sqlite";
 
 pub(crate) struct TurnCache {
     sqlite: SqliteConfig,

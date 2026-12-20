@@ -327,10 +327,11 @@ async fn app_new_session_action_uses_the_same_discard_confirmation() {
     let (mut chat, mut events, _ops) = completed_deferred_plan().await;
     while events.try_recv().is_ok() {}
 
-    assert!(chat.confirm_deferred_discard_app_action(
-        "start a new session",
-        Box::new(|tx| tx.send(AppEvent::NewSession { name: None })),
-    ));
+    assert!(
+        chat.confirm_deferred_discard_app_action("start a new session", || AppEvent::NewSession {
+            name: None
+        },)
+    );
     assert_chatwidget_snapshot!(
         "handoff_deferred_discard_app_new",
         render_bottom_popup(&chat, /*width*/ 80),
@@ -345,7 +346,11 @@ async fn app_new_session_action_uses_the_same_discard_confirmation() {
             )
         })
         .collect();
-    assert_eq!(actions.len(), 2);
+    assert_matches!(
+        actions.as_slice(),
+        [AppEvent::DiscardDeferredHandoff { action, .. }]
+            if matches!(action.as_ref(), AppEvent::NewSession { name: None })
+    );
 }
 
 #[tokio::test]
