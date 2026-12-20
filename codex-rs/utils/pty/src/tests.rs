@@ -213,58 +213,6 @@ async fn wait_for_python_repl_ready(
 }
 
 #[cfg(unix)]
-async fn wait_for_python_repl_ready_via_probe(
-    writer: &tokio::sync::mpsc::Sender<Vec<u8>>,
-    output_rx: &mut tokio::sync::broadcast::Receiver<Vec<u8>>,
-    timeout_ms: u64,
-    newline: &str,
-) -> anyhow::Result<Vec<u8>> {
-    let mut collected = Vec::new();
-    let marker = "__codex_pty_ready__";
-    let deadline = tokio::time::Instant::now() + tokio::time::Duration::from_millis(timeout_ms);
-    let probe_window = tokio::time::Duration::from_millis(if cfg!(windows) { 750 } else { 250 });
-
-    while tokio::time::Instant::now() < deadline {
-        writer
-            .send(format!("print('{marker}'){newline}").into_bytes())
-            .await?;
-
-        let probe_deadline = tokio::time::Instant::now() + probe_window;
-        loop {
-            let now = tokio::time::Instant::now();
-            if now >= deadline || now >= probe_deadline {
-                break;
-            }
-            let remaining = std::cmp::min(
-                deadline.saturating_duration_since(now),
-                probe_deadline.saturating_duration_since(now),
-            );
-            match tokio::time::timeout(remaining, output_rx.recv()).await {
-                Ok(Ok(chunk)) => {
-                    collected.extend_from_slice(&chunk);
-                    if String::from_utf8_lossy(&collected).contains(marker) {
-                        return Ok(collected);
-                    }
-                }
-                Ok(Err(tokio::sync::broadcast::error::RecvError::Lagged(_))) => continue,
-                Ok(Err(tokio::sync::broadcast::error::RecvError::Closed)) => {
-                    anyhow::bail!(
-                        "PTY output closed while waiting for Python REPL readiness: {:?}",
-                        String::from_utf8_lossy(&collected)
-                    );
-                }
-                Err(_) => break,
-            }
-        }
-    }
-
-    anyhow::bail!(
-        "timed out waiting for Python REPL readiness in PTY: {:?}",
-        String::from_utf8_lossy(&collected)
-    );
-}
-
-#[cfg(unix)]
 fn process_exists(pid: i32) -> anyhow::Result<bool> {
     let result = unsafe { libc::kill(pid, 0) };
     if result == 0 {
@@ -1529,9 +1477,18 @@ async fn pty_preserving_inherited_fds_keeps_python_repl_running() -> anyhow::Res
         preserved_fd.as_raw_fd().to_string(),
     );
 
+    // Wait for the actual REPL prompt. The PTY can echo a readiness probe
+    // before Python is ready to receive commands.
+    let ready_marker = "__codex_pty_ready__";
+    let args = vec![
+        "-i".to_string(),
+        "-q".to_string(),
+        "-c".to_string(),
+        format!("import sys; sys.ps1 = '{ready_marker} '"),
+    ];
     let spawned = spawn_pty_process(
         &python,
-        &[],
+        &args,
         Path::new("."),
         &env_map,
         &None,
@@ -1545,13 +1502,7 @@ async fn pty_preserving_inherited_fds_keeps_python_repl_running() -> anyhow::Res
     let (session, mut output_rx, exit_rx) = combine_spawned_output(spawned);
     let writer = session.writer_sender();
     let newline = "\n";
-    let mut output = wait_for_python_repl_ready_via_probe(
-        &writer,
-        &mut output_rx,
-        /*timeout_ms*/ 5_000,
-        newline,
-    )
-    .await?;
+    wait_for_python_repl_ready(&mut output_rx, /*timeout_ms*/ 5_000, ready_marker).await?;
     let marker = "__codex_preserved_py_pid:";
     writer
         .send(format!("import os; print('{marker}' + str(os.getpid())){newline}").into_bytes())
@@ -1570,9 +1521,7 @@ async fn pty_preserving_inherited_fds_keeps_python_repl_running() -> anyhow::Res
     );
 
     writer.send(format!("exit(){newline}").into_bytes()).await?;
-    let (remaining_output, code) =
-        collect_output_until_exit(output_rx, exit_rx, /*timeout_ms*/ 5_000).await;
-    output.extend_from_slice(&remaining_output);
+    let (_, code) = collect_output_until_exit(output_rx, exit_rx, /*timeout_ms*/ 5_000).await;
 
     assert_eq!(code, 0, "expected python to exit cleanly");
 

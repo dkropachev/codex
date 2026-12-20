@@ -152,6 +152,15 @@ jobs:
           native_args=()
           test_tags=-argument-comment-lint
           if [[ "$NATIVE_LINUX_ONLY" == true ]]; then
+            native_args+=(--build_tests_only)
+            test_tags+=,-cross-os
+          fi
+          # Build the large Core test binaries remotely while keeping their
+          # test processes on the runner.
+          if [[ "$NATIVE_LINUX_ONLY" == true ||
+            ( "$TEST_PARTITION" == core && "$TARGET" == x86_64-unknown-linux-* )
+          ]]; then
+            native_args+=(--config=ci-linux)
             case "$TARGET" in
               x86_64-unknown-linux-gnu) ;;
               x86_64-unknown-linux-musl)
@@ -162,8 +171,6 @@ jobs:
                 ;;
               *) echo "Unsupported native Linux target: $TARGET" >&2; exit 1 ;;
             esac
-            native_args=(--config=ci-linux --build_tests_only "${native_args[@]}")
-            test_tags+=,-cross-os
           fi
           case "$TEST_SUITE" in
             pr)

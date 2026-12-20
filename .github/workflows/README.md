@@ -26,10 +26,10 @@ artifact named by the exact commit SHA.
 
 Add `pre-release-ci` to a PR or dispatch the workflow manually. The label
 starts a run on the synthetic merge commit and revalidates new commits.
-The workflow runs the full native Linux x86_64 Bazel suite for GNU and musl,
-Linux Clippy and release-build checks, the hosted workflow runtime and
-benchmark smoke, cargo shear, cargo-deny, codespell, repository checks, SDK
-tests, and the same native Windows smoke tests used by the tag workflow.
+The workflow runs the same Bazel test matrix, Clippy, release-build checks,
+and native Windows smoke tests as the tag workflow. It also runs the hosted
+workflow runtime and benchmark smoke, cargo shear, cargo-deny, codespell,
+repository checks, and SDK tests.
 The Linux x86_64 musl package is built, smoke-tested, and uploaded to Actions.
 `Pre-release CI results` requires every job to succeed.
 
